@@ -8,3 +8,4 @@ add_dependencies(hydro_routing_diversions fortglob)
 
 target_link_libraries(hydro_routing_diversions PUBLIC hydro_orchestrator)
 target_link_libraries(hydro_routing_diversions PUBLIC fortglob)
+target_link_libraries(hydro_routing_diversions PRIVATE netCDF::netcdff)

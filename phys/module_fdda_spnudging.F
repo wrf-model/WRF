@@ -886,7 +886,7 @@ IF(gq > 0. ) then
 
 !Filter
 
-#ifdef DM_PARALLEL
+#if ( defined( DM_PARALLEL ) && ( ! defined( STUBMPI ) ) )
 # include "XPOSE_SPECTRAL_NUDGING_z2x.inc"
 
      CALL spectral_nudging_filter_3dx( grid%dif_xxx, xwavenum,    &

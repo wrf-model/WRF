@@ -584,6 +584,8 @@ nested_grid%chem_in_opt = parent_grid%chem_in_opt
       WRITE ( message , * ) 'MOUSTA_V', nested_grid%mu_2(ips,jps) , nested_grid%u_2(ips,kde-2,jps)
       CALL       wrf_debug (  99,message )
       nested_grid%ht_int = nested_grid%ht
+      !  SHVC: keep the horizontally interpolated smoothed terrain as well
+      nested_grid%ht_smth_int = nested_grid%ht_smth
 
 !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
 
@@ -630,8 +632,17 @@ nested_grid%chem_in_opt = parent_grid%chem_in_opt
                                nims , nime , njms , njme , 1   , 1   , &
                                nips , nipe , njps , njpe , 1   , 1   )
 
+         !  SHVC: blend the smoothed terrain the same way, so that it matches the
+         !  interpolated parent smoothed terrain in the specified boundary zone.
+
+         CALL blend_terrain ( nested_grid%ht_smth_int , nested_grid%ht_smth , &
+                               nids , nide , njds , njde , 1   , 1   , &
+                               nims , nime , njms , njme , 1   , 1   , &
+                               nips , nipe , njps , njpe , 1   , 1   )
+
          nested_grid%ht_input = nested_grid%ht
          nested_grid%ht_int   = nested_grid%ht_fine
+         nested_grid%ht_smth_fine = nested_grid%ht_smth
 
          !  We need a fine grid landuse in the interpolation.  So we need to generate
          !  that field now.
@@ -805,33 +816,33 @@ nested_grid%chem_in_opt = parent_grid%chem_in_opt
          !  3d fields with total mu (mub + mu_2) and the stagger-specific map scale factor.
 
          ! u, theta, h, scalars coupled with my, v coupled with mx
-         CALL couple ( nested_grid%mu_2 , nested_grid%mub , ubdy3dtemp1 , nested_grid%u_2                 , &
+         CALL couple ( nested_grid%mu_2 , nested_grid%mub , nested_grid%mub_p, ubdy3dtemp1 , nested_grid%u_2                 , &
                        'u' , nested_grid%msfuy , &
-                       nested_grid%c1h, nested_grid%c2h, nested_grid%c1f, nested_grid%c2f, &
+                       nested_grid%c1h, nested_grid%c2h, nested_grid%c1f, nested_grid%c2f, nested_grid%c5h, nested_grid%c5f,   &
                        ids, ide, jds, jde, kds, kde, ims, ime, jms, jme, kms, kme, ips, ipe, jps, jpe, kps, kpe )
-         CALL couple ( nested_grid%mu_2 , nested_grid%mub , vbdy3dtemp1 , nested_grid%v_2                 , &
+         CALL couple ( nested_grid%mu_2 , nested_grid%mub , nested_grid%mub_p, vbdy3dtemp1 , nested_grid%v_2                 , &
                        'v' , nested_grid%msfvx , &
-                       nested_grid%c1h, nested_grid%c2h, nested_grid%c1f, nested_grid%c2f, &
+                       nested_grid%c1h, nested_grid%c2h, nested_grid%c1f, nested_grid%c2f, nested_grid%c5h, nested_grid%c5f,   &
                        ids, ide, jds, jde, kds, kde, ims, ime, jms, jme, kms, kme, ips, ipe, jps, jpe, kps, kpe )
-         CALL couple ( nested_grid%mu_2 , nested_grid%mub , tbdy3dtemp1 , nested_grid%t_2                 , &
+         CALL couple ( nested_grid%mu_2 , nested_grid%mub , nested_grid%mub_p, tbdy3dtemp1 , nested_grid%t_2                 , &
                        't' , nested_grid%msfty , &
-                       nested_grid%c1h, nested_grid%c2h, nested_grid%c1f, nested_grid%c2f, &
+                       nested_grid%c1h, nested_grid%c2h, nested_grid%c1f, nested_grid%c2f, nested_grid%c5h, nested_grid%c5f,   &
                        ids, ide, jds, jde, kds, kde, ims, ime, jms, jme, kms, kme, ips, ipe, jps, jpe, kps, kpe )
-         CALL couple ( nested_grid%mu_2 , nested_grid%mub , pbdy3dtemp1 , nested_grid%ph_2                , &
+         CALL couple ( nested_grid%mu_2 , nested_grid%mub , nested_grid%mub_p, pbdy3dtemp1 , nested_grid%ph_2                , &
                        'h' , nested_grid%msfty , &
-                       nested_grid%c1h, nested_grid%c2h, nested_grid%c1f, nested_grid%c2f, &
+                       nested_grid%c1h, nested_grid%c2h, nested_grid%c1f, nested_grid%c2f, nested_grid%c5h, nested_grid%c5f,   &
                        ids, ide, jds, jde, kds, kde, ims, ime, jms, jme, kms, kme, ips, ipe, jps, jpe, kps, kpe )
          DO nvmoist=PARAM_FIRST_SCALAR, num_moist
-           CALL couple ( nested_grid%mu_2 , nested_grid%mub , qbdy3dtemp1 , nested_grid%moist(ims:ime,kms:kme,jms:jme,nvmoist)    , &
+           CALL couple ( nested_grid%mu_2 , nested_grid%mub , nested_grid%mub_p, qbdy3dtemp1 , nested_grid%moist(ims:ime,kms:kme,jms:jme,nvmoist)    , &
                          't' , nested_grid%msfty , &
-                         nested_grid%c1h, nested_grid%c2h, nested_grid%c1f, nested_grid%c2f, &
+                         nested_grid%c1h, nested_grid%c2h, nested_grid%c1f, nested_grid%c2f, nested_grid%c5h, nested_grid%c5f,   &
                          ids, ide, jds, jde, kds, kde, ims, ime, jms, jme, kms, kme, ips, ipe, jps, jpe, kps, kpe )
            qbdy3dtemp1_coupled(:,:,:,nvmoist) =  qbdy3dtemp1
          END DO
          DO nvscalar=PARAM_FIRST_SCALAR, num_scalar
-           CALL couple ( nested_grid%mu_2 , nested_grid%mub , sbdy3dtemp1 , nested_grid%scalar(ims:ime,kms:kme,jms:jme,nvscalar)    , &
+           CALL couple ( nested_grid%mu_2 , nested_grid%mub , nested_grid%mub_p, sbdy3dtemp1 , nested_grid%scalar(ims:ime,kms:kme,jms:jme,nvscalar)    , &
                          't' , nested_grid%msfty , &
-                         nested_grid%c1h, nested_grid%c2h, nested_grid%c1f, nested_grid%c2f, &
+                         nested_grid%c1h, nested_grid%c2h, nested_grid%c1f, nested_grid%c2f, nested_grid%c5h, nested_grid%c5f,   &
                          ids, ide, jds, jde, kds, kde, ims, ime, jms, jme, kms, kme, ips, ipe, jps, jpe, kps, kpe )
            sbdy3dtemp1_coupled(:,:,:,nvscalar) =  sbdy3dtemp1
          END DO
@@ -925,33 +936,33 @@ nested_grid%chem_in_opt = parent_grid%chem_in_opt
       ELSE IF ( ( time_loop .GT. 1 ) .AND. ( time_loop .LT. time_loop_max ) ) THEN
 
          ! u, theta, h, scalars coupled with my, v coupled with mx
-         CALL couple ( nested_grid%mu_2 , nested_grid%mub , ubdy3dtemp2 , nested_grid%u_2                 , &
+         CALL couple ( nested_grid%mu_2 , nested_grid%mub , nested_grid%mub_p, ubdy3dtemp2 , nested_grid%u_2                 , &
                        'u' , nested_grid%msfuy , &
-                       nested_grid%c1h, nested_grid%c2h, nested_grid%c1f, nested_grid%c2f, &
+                       nested_grid%c1h, nested_grid%c2h, nested_grid%c1f, nested_grid%c2f, nested_grid%c5h, nested_grid%c5f,   &
                        ids, ide, jds, jde, kds, kde, ims, ime, jms, jme, kms, kme, ips, ipe, jps, jpe, kps, kpe )
-         CALL couple ( nested_grid%mu_2 , nested_grid%mub , vbdy3dtemp2 , nested_grid%v_2                 , &
+         CALL couple ( nested_grid%mu_2 , nested_grid%mub , nested_grid%mub_p, vbdy3dtemp2 , nested_grid%v_2                 , &
                        'v' , nested_grid%msfvx , &
-                       nested_grid%c1h, nested_grid%c2h, nested_grid%c1f, nested_grid%c2f, &
+                       nested_grid%c1h, nested_grid%c2h, nested_grid%c1f, nested_grid%c2f, nested_grid%c5h, nested_grid%c5f,   &
                        ids, ide, jds, jde, kds, kde, ims, ime, jms, jme, kms, kme, ips, ipe, jps, jpe, kps, kpe )
-         CALL couple ( nested_grid%mu_2 , nested_grid%mub , tbdy3dtemp2 , nested_grid%t_2                 , &
+         CALL couple ( nested_grid%mu_2 , nested_grid%mub , nested_grid%mub_p, tbdy3dtemp2 , nested_grid%t_2                 , &
                        't' , nested_grid%msfty , &
-                       nested_grid%c1h, nested_grid%c2h, nested_grid%c1f, nested_grid%c2f, &
+                       nested_grid%c1h, nested_grid%c2h, nested_grid%c1f, nested_grid%c2f, nested_grid%c5h, nested_grid%c5f,   &
                        ids, ide, jds, jde, kds, kde, ims, ime, jms, jme, kms, kme, ips, ipe, jps, jpe, kps, kpe )
-         CALL couple ( nested_grid%mu_2 , nested_grid%mub , pbdy3dtemp2 , nested_grid%ph_2                , &
+         CALL couple ( nested_grid%mu_2 , nested_grid%mub , nested_grid%mub_p, pbdy3dtemp2 , nested_grid%ph_2                , &
                        'h' , nested_grid%msfty , &
-                       nested_grid%c1h, nested_grid%c2h, nested_grid%c1f, nested_grid%c2f, &
+                       nested_grid%c1h, nested_grid%c2h, nested_grid%c1f, nested_grid%c2f, nested_grid%c5h, nested_grid%c5f,   &
                        ids, ide, jds, jde, kds, kde, ims, ime, jms, jme, kms, kme, ips, ipe, jps, jpe, kps, kpe )
          DO nvmoist=PARAM_FIRST_SCALAR, num_moist
-           CALL couple ( nested_grid%mu_2 , nested_grid%mub , qbdy3dtemp2 , nested_grid%moist(ims:ime,kms:kme,jms:jme,nvmoist)    , &
+           CALL couple ( nested_grid%mu_2 , nested_grid%mub , nested_grid%mub_p, qbdy3dtemp2 , nested_grid%moist(ims:ime,kms:kme,jms:jme,nvmoist)    , &
                          't' , nested_grid%msfty , &
-                         nested_grid%c1h, nested_grid%c2h, nested_grid%c1f, nested_grid%c2f, &
+                         nested_grid%c1h, nested_grid%c2h, nested_grid%c1f, nested_grid%c2f, nested_grid%c5h, nested_grid%c5f,   &
                          ids, ide, jds, jde, kds, kde, ims, ime, jms, jme, kms, kme, ips, ipe, jps, jpe, kps, kpe )
            qbdy3dtemp2_coupled(:,:,:,nvmoist) =  qbdy3dtemp2
          END DO
          DO nvscalar=PARAM_FIRST_SCALAR, num_scalar
-           CALL couple ( nested_grid%mu_2 , nested_grid%mub , sbdy3dtemp2 , nested_grid%scalar(ims:ime,kms:kme,jms:jme,nvscalar)    , &
+           CALL couple ( nested_grid%mu_2 , nested_grid%mub , nested_grid%mub_p, sbdy3dtemp2 , nested_grid%scalar(ims:ime,kms:kme,jms:jme,nvscalar)    , &
                          't' , nested_grid%msfty , &
-                         nested_grid%c1h, nested_grid%c2h, nested_grid%c1f, nested_grid%c2f, &
+                         nested_grid%c1h, nested_grid%c2h, nested_grid%c1f, nested_grid%c2f, nested_grid%c5h, nested_grid%c5f,   &
                          ids, ide, jds, jde, kds, kde, ims, ime, jms, jme, kms, kme, ips, ipe, jps, jpe, kps, kpe )
            sbdy3dtemp2_coupled(:,:,:,nvscalar) =  sbdy3dtemp2
          END DO
@@ -1216,33 +1227,33 @@ print *,'bdy time = ',time_loop-1,'  bdy date = ',current_date,' ',start_date
       ELSE IF ( time_loop .EQ. time_loop_max ) THEN
 
          ! u, theta, h, scalars coupled with my, v coupled with mx
-         CALL couple ( nested_grid%mu_2 , nested_grid%mub , ubdy3dtemp2 , nested_grid%u_2                 , &
+         CALL couple ( nested_grid%mu_2 , nested_grid%mub , nested_grid%mub_p, ubdy3dtemp2 , nested_grid%u_2                 , &
                        'u' , nested_grid%msfuy , &
-                       nested_grid%c1h, nested_grid%c2h, nested_grid%c1f, nested_grid%c2f, &
+                       nested_grid%c1h, nested_grid%c2h, nested_grid%c1f, nested_grid%c2f, nested_grid%c5h, nested_grid%c5f,   &
                        ids, ide, jds, jde, kds, kde, ims, ime, jms, jme, kms, kme, ips, ipe, jps, jpe, kps, kpe )
-         CALL couple ( nested_grid%mu_2 , nested_grid%mub , vbdy3dtemp2 , nested_grid%v_2                 , &
+         CALL couple ( nested_grid%mu_2 , nested_grid%mub , nested_grid%mub_p, vbdy3dtemp2 , nested_grid%v_2                 , &
                        'v' , nested_grid%msfvx , &
-                       nested_grid%c1h, nested_grid%c2h, nested_grid%c1f, nested_grid%c2f, &
+                       nested_grid%c1h, nested_grid%c2h, nested_grid%c1f, nested_grid%c2f, nested_grid%c5h, nested_grid%c5f,   &
                        ids, ide, jds, jde, kds, kde, ims, ime, jms, jme, kms, kme, ips, ipe, jps, jpe, kps, kpe )
-         CALL couple ( nested_grid%mu_2 , nested_grid%mub , tbdy3dtemp2 , nested_grid%t_2                 , &
+         CALL couple ( nested_grid%mu_2 , nested_grid%mub , nested_grid%mub_p, tbdy3dtemp2 , nested_grid%t_2                 , &
                        't' , nested_grid%msfty , &
-                       nested_grid%c1h, nested_grid%c2h, nested_grid%c1f, nested_grid%c2f, &
+                       nested_grid%c1h, nested_grid%c2h, nested_grid%c1f, nested_grid%c2f, nested_grid%c5h, nested_grid%c5f,   &
                        ids, ide, jds, jde, kds, kde, ims, ime, jms, jme, kms, kme, ips, ipe, jps, jpe, kps, kpe )
-         CALL couple ( nested_grid%mu_2 , nested_grid%mub , pbdy3dtemp2 , nested_grid%ph_2                , &
+         CALL couple ( nested_grid%mu_2 , nested_grid%mub , nested_grid%mub_p, pbdy3dtemp2 , nested_grid%ph_2                , &
                        'h' , nested_grid%msfty , &
-                       nested_grid%c1h, nested_grid%c2h, nested_grid%c1f, nested_grid%c2f, &
+                       nested_grid%c1h, nested_grid%c2h, nested_grid%c1f, nested_grid%c2f, nested_grid%c5h, nested_grid%c5f,   &
                        ids, ide, jds, jde, kds, kde, ims, ime, jms, jme, kms, kme, ips, ipe, jps, jpe, kps, kpe )
          DO nvmoist=PARAM_FIRST_SCALAR, num_moist
-           CALL couple ( nested_grid%mu_2 , nested_grid%mub , qbdy3dtemp2 , nested_grid%moist(ims:ime,kms:kme,jms:jme,nvmoist)    , &
+           CALL couple ( nested_grid%mu_2 , nested_grid%mub , nested_grid%mub_p, qbdy3dtemp2 , nested_grid%moist(ims:ime,kms:kme,jms:jme,nvmoist)    , &
                          't' , nested_grid%msfty , &
-                         nested_grid%c1h, nested_grid%c2h, nested_grid%c1f, nested_grid%c2f, &
+                         nested_grid%c1h, nested_grid%c2h, nested_grid%c1f, nested_grid%c2f, nested_grid%c5h, nested_grid%c5f,   &
                          ids, ide, jds, jde, kds, kde, ims, ime, jms, jme, kms, kme, ips, ipe, jps, jpe, kps, kpe )
            qbdy3dtemp2_coupled(:,:,:,nvmoist) = qbdy3dtemp2
          END DO
          DO nvscalar=PARAM_FIRST_SCALAR, num_scalar
-           CALL couple ( nested_grid%mu_2 , nested_grid%mub , sbdy3dtemp2 , nested_grid%scalar(ims:ime,kms:kme,jms:jme,nvscalar)    , &
+           CALL couple ( nested_grid%mu_2 , nested_grid%mub , nested_grid%mub_p, sbdy3dtemp2 , nested_grid%scalar(ims:ime,kms:kme,jms:jme,nvscalar)    , &
                          't' , nested_grid%msfty , &
-                         nested_grid%c1h, nested_grid%c2h, nested_grid%c1f, nested_grid%c2f, &
+                         nested_grid%c1h, nested_grid%c2h, nested_grid%c1f, nested_grid%c2f, nested_grid%c5h, nested_grid%c5f,   &
                          ids, ide, jds, jde, kds, kde, ims, ime, jms, jme, kms, kme, ips, ipe, jps, jpe, kps, kpe )
            sbdy3dtemp2_coupled(:,:,:,nvscalar) = sbdy3dtemp2
          END DO
@@ -1719,7 +1730,7 @@ END SUBROUTINE check_consistency2
       jps = parent%sp33
       jpe = parent%ep33
 
-      CALL compute_vcoord_1d_coeffs ( parent%ht, parent%etac, parent%znw, &
+      CALL compute_vcoord_1d_coeffs ( parent%ht, parent%ht_smth, parent%etac, parent%etad, parent%znw,  &
                                       parent%hybrid_opt, &
                                       r_d, g, p1000mb, &
                                       parent%p_top, parent%p00, parent%t00, parent%tlp, &
@@ -1727,8 +1738,8 @@ END SUBROUTINE check_consistency2
                                       ims, ime, jms, jme, kms, kde_n, &
                                       ips, ipe, jps, jpe, kps, kde_n, &
                                       parent%znu, &
-                                      parent%c1f, parent%c2f, parent%c3f, parent%c4f, &
-                                      parent%c1h, parent%c2h, parent%c3h, parent%c4h )
+                                      parent%c1f, parent%c2f, parent%c3f, parent%c4f, parent%c5f, parent%c6f, &
+                                      parent%c1h, parent%c2h, parent%c3h, parent%c4h, parent%c5h, parent%c6h )
 
       END SUBROUTINE vert_cor
 

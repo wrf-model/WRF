@@ -156,8 +156,8 @@ endif
          DO j = MAX(jds,jps),MIN(jde-1,jpe)
             DO i = MAX(ids,ips),MIN(ide-1,ipe)
                DO k=kds,kde-1
-                  grid%t_2(i,k,j) = grid%t_2(i,k,j)/((ngrid%c1h(k)*grid%mub(i,j)+ngrid%c2h(k)) + (ngrid%c1h(k)*grid%mu_2(i,j)))
-                  moist(i,k,j,P_QV) = moist(i,k,j,P_QV)/((ngrid%c1h(k)*grid%mub(i,j)+ngrid%c2h(k)) + (ngrid%c1h(k)*grid%mu_2(i,j)))
+                  grid%t_2(i,k,j) = grid%t_2(i,k,j)/((ngrid%c1h(k)*grid%mub_b(i,j)+ngrid%c2h(k)+ngrid%c5h(k)*grid%mub_p(i,j)) + (ngrid%c1h(k)*grid%mu_2(i,j)))
+                  moist(i,k,j,P_QV) = moist(i,k,j,P_QV)/((ngrid%c1h(k)*grid%mub_b(i,j)+ngrid%c2h(k)+ngrid%c5h(k)*grid%mub_p(i,j)) + (ngrid%c1h(k)*grid%mu_2(i,j)))
                END DO
             END DO
          END DO
@@ -166,7 +166,7 @@ endif
             DO i = MAX(ids,ips),MIN(ide-1,ipe)
 
                DO k = 1, kpe-1
-                  grid%pb(i,k,j) = ngrid%c3h(k) * grid%mub(i,j) + ngrid%c4h(k) + ngrid%p_top
+                  grid%pb(i,k,j) = ngrid%c3h(k) * grid%mub_b(i,j) + ngrid%c4h(k) + ngrid%c6h(k)*grid%mub_p(i,j) + ngrid%p_top
              
                   !  If this is a real run, recalc t_init.
    
@@ -188,13 +188,13 @@ endif
                IF (grid%hypsometric_opt == 1) THEN
                   DO kk = 2,kpe
                      k = kk - 1
-                     grid%phb(i,kk,j) = grid%phb(i,k,j) - ngrid%dnw(k)*(ngrid%c1h(k)*grid%mub(i,j)+ngrid%c2h(k))*grid%alb(i,k,j)
+                     grid%phb(i,kk,j) = grid%phb(i,k,j) - ngrid%dnw(k)*(ngrid%c1h(k)*grid%mub_b(i,j)+ngrid%c2h(k)+ngrid%c5h(k)*grid%mub_p(i,j))*grid%alb(i,k,j)
                   END DO
                ELSE IF (grid%hypsometric_opt == 2) THEN
                   DO k = 2,kpe
-                     pfu = ngrid%c3f(k  )*grid%MUB(i,j) + ngrid%c4f(k  ) + ngrid%p_top
-                     pfd = ngrid%c3f(k-1)*grid%MUB(i,j) + ngrid%c4f(k-1) + ngrid%p_top
-                     phm = ngrid%c3h(k-1)*grid%MUB(i,j) + ngrid%c4h(k-1) + ngrid%p_top
+                     pfu = ngrid%c3f(k  )*grid%MUB_b(i,j) + ngrid%c4f(k  ) + ngrid%c6f(k  )*grid%MUB_p(i,j) + ngrid%p_top
+                     pfd = ngrid%c3f(k-1)*grid%MUB_b(i,j) + ngrid%c4f(k-1) + ngrid%c6f(k-1)*grid%MUB_p(i,j) + ngrid%p_top
+                     phm = ngrid%c3h(k-1)*grid%MUB_b(i,j) + ngrid%c4h(k-1) + ngrid%c6h(k-1)*grid%MUB_p(i,j) + ngrid%p_top
                      grid%phb(i,k,j) = grid%phb(i,k-1,j) + grid%alb(i,k-1,j)*phm*LOG(pfd/pfu)
                   END DO
                ELSE
@@ -218,7 +218,7 @@ endif
                qvf2 = 1./(1.+qvf1)
                qvf1 = qvf1*qvf2
       
-               p(i,kk,j) = - 0.5*((ngrid%c1f(k)*grid%Mu_2(i,j))+qvf1*(ngrid%c1f(k)*grid%Mub(i,j)+ngrid%c2f(k)))/ngrid%rdnw(kk)/qvf2
+               p(i,kk,j) = - 0.5*((ngrid%c1f(k)*grid%Mu_2(i,j))+qvf1*(ngrid%c1f(k)*grid%Mub_b(i,j)+ngrid%c2f(k)+ngrid%c5f(k)*grid%mub_p(i,j)))/ngrid%rdnw(kk)/qvf2
                IF ( config_flags%use_theta_m == 0) THEN
                   qvf = 1. + rvovrd*moist(i,kk,j,P_QV)
                ELSE
@@ -235,7 +235,7 @@ endif
                   qvf1 = 0.5*(moist(i,kk,j,P_QV)+moist(i,kk+1,j,P_QV))
                   qvf2 = 1./(1.+qvf1)
                   qvf1 = qvf1*qvf2
-                  p(i,kk,j) = p(i,kk+1,j) - ((ngrid%c1f(k)*grid%Mu_2(i,j)) + qvf1*(ngrid%c1f(k)*grid%Mub(i,j)+ngrid%c2f(k)))/qvf2/ngrid%rdn(kk+1)
+                  p(i,kk,j) = p(i,kk+1,j) - ((ngrid%c1f(k)*grid%Mu_2(i,j)) + qvf1*(ngrid%c1f(k)*grid%Mub_b(i,j)+ngrid%c2f(k)+ngrid%c5f(k)*grid%mub_p(i,j)))/qvf2/ngrid%rdn(kk+1)
                   IF ( config_flags%use_theta_m == 0) THEN
                      qvf = 1. + rvovrd*moist(i,kk,j,P_QV)
                   ELSE
@@ -252,7 +252,7 @@ endif
                   DO kk = 2,kpe
                      k = kk - 1
                      grid%ph_2(i,kk,j) = grid%ph_2(i,kk-1,j) - &
-                                        ngrid%dnw(kk-1) * ( ((ngrid%c1h(k)*grid%mub(i,j)+ngrid%c2h(k))+(ngrid%c1h(k)*grid%mu_2(i,j)))*al(i,kk-1,j) &
+                                        ngrid%dnw(kk-1) * ( ((ngrid%c1h(k)*grid%mub_b(i,j)+ngrid%c2h(k)+ngrid%c5h(k)*grid%mub_p(i,j))+(ngrid%c1h(k)*grid%mu_2(i,j)))*al(i,kk-1,j) &
                                         + (ngrid%c1h(k)*grid%mu_2(i,j))*grid%alb(i,kk-1,j) )
                   END DO
       
@@ -264,9 +264,9 @@ endif
       
                   grid%ph_2(i,1,j) = grid%phb(i,1,j)
                   DO k = 2,kpe
-                     pfu = ngrid%c3f(k  )*( grid%MUB(i,j)+grid%MU_2(i,j) ) + ngrid%c4f(k  ) + ngrid%p_top
-                     pfd = ngrid%c3f(k-1)*( grid%MUB(i,j)+grid%MU_2(i,j) ) + ngrid%c4f(k-1) + ngrid%p_top
-                     phm = ngrid%c3h(k-1)*( grid%MUB(i,j)+grid%MU_2(i,j) ) + ngrid%c4h(k-1) + ngrid%p_top
+                     pfu = ngrid%c3f(k  )*( grid%MUB_b(i,j)+grid%MU_2(i,j) ) + ngrid%c4f(k  ) + ngrid%c6f(k  )*grid%MUB_p(i,j) + ngrid%p_top
+                     pfd = ngrid%c3f(k-1)*( grid%MUB_b(i,j)+grid%MU_2(i,j) ) + ngrid%c4f(k-1) + ngrid%c6f(k-1)*grid%MUB_p(i,j) + ngrid%p_top
+                     phm = ngrid%c3h(k-1)*( grid%MUB_b(i,j)+grid%MU_2(i,j) ) + ngrid%c4h(k-1) + ngrid%c6h(k-1)*grid%MUB_p(i,j) + ngrid%p_top
                      grid%ph_2(i,k,j) = grid%ph_2(i,k-1,j) + (grid%alb(i,k-1,j)+al(i,k-1,j))*phm*LOG(pfd/pfu)
                   END DO
       
@@ -286,15 +286,15 @@ endif
          DO j = MAX(jds,jps),MIN(jde-1,jpe)
             DO i = MAX(ids,ips),MIN(ide-1,ipe)
                DO k=kps,kpe
-               grid%ph_2(i,k,j) = grid%ph_2(i,k,j)*((ngrid%c1f(k)*grid%Mub(i,j)+ngrid%c2f(k)) + (ngrid%c1f(k)*grid%Mu_2(i,j)))
+               grid%ph_2(i,k,j) = grid%ph_2(i,k,j)*((ngrid%c1f(k)*grid%Mub_b(i,j)+ngrid%c2f(k)+ngrid%c5f(k)*grid%mub_p(i,j)) + (ngrid%c1f(k)*grid%Mu_2(i,j)))
                END DO
             END DO
          END DO
          DO j = MAX(jds,jps),MIN(jde-1,jpe)
             DO i = MAX(ids,ips),MIN(ide-1,ipe)
                DO k=kps,kpe-1
-               grid%t_2(i,k,j) = grid%t_2(i,k,j)*((ngrid%c1h(k)*grid%mub(i,j)+ngrid%c2h(k)) + (ngrid%c1h(k)*grid%mu_2(i,j)))
-               moist(i,k,j,P_QV) = moist(i,k,j,P_QV)*((ngrid%c1h(k)*grid%mub(i,j)+ngrid%c2h(k)) + (ngrid%c1h(k)*grid%mu_2(i,j)))
+               grid%t_2(i,k,j) = grid%t_2(i,k,j)*((ngrid%c1h(k)*grid%mub_b(i,j)+ngrid%c2h(k)+ngrid%c5h(k)*grid%mub_p(i,j)) + (ngrid%c1h(k)*grid%mu_2(i,j)))
+               moist(i,k,j,P_QV) = moist(i,k,j,P_QV)*((ngrid%c1h(k)*grid%mub_b(i,j)+ngrid%c2h(k)+ngrid%c5h(k)*grid%mub_p(i,j)) + (ngrid%c1h(k)*grid%mu_2(i,j)))
                END DO
             END DO
          END DO

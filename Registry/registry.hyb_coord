@@ -52,6 +52,12 @@ state    real      c4h             k     misc                1         -     i02
 state    real      c3f             k     misc                1         Z     i02rh0{22}{23}{24}      "C3F"       "full levels, c3f = bf"                             "Dimensionless"
 state    real      c4f             k     misc                1         Z     i02rh0{22}{23}{24}      "C4F"       "full levels, c4f = (eta-bf)*(p0-pt), using znw"    "Pa"
 
+state    real      c5h             k     misc                1         -     i02rh0{22}{23}{24}      "C5H"       "half levels, c5h = d ch / d eta, using znw"        "Dimensionless"
+state    real      c6h             k     misc                1         -     i02rh0{22}{23}{24}      "C6H"       "half levels, c6h = ch"                             "Dimensionless"
+
+state    real      c5f             k     misc                1         Z     i02rh0{22}{23}{24}      "C5F"       "full levels, c5f = d cf / d eta, using znu"        "Dimensionless"
+state    real      c6f             k     misc                1         Z     i02rh0{22}{23}{24}      "C6F"       "full levels, c6f = cf"                             "Dimensionless"
+
 state    real      pcb            ij    dyn_em               1         -     irhdus                  "PCB"       "base state dry air mass in column"                 "Pa"
 state    real      pc             ijb   dyn_em               2         -     irhusdf=(bdy_interp:dt) "PC"        "perturbation dry air mass in column"               "Pa"
 
@@ -59,5 +65,8 @@ state    real      pc             ijb   dyn_em               2         -     irh
 
 
 #<Table> <Type>   <Sym>         <Nml>                    <NumEntry> <Default>                                                     <DESCRIP>                             <UNITS>
-rconfig  integer  hybrid_opt    namelist,dynamics            1          2     i0                  "HYBRID_OPT"   "0=Original WRF coordinate, 1=Terrain Following using hybrid formulation, 2=Klemp cubic form with etac"         "Flag"
+rconfig  integer  hybrid_opt    namelist,dynamics            1          2     i0                  "HYBRID_OPT"   "0=Original WRF coordinate, 1=Terrain Following using hybrid formulation, 2=Klemp cubic form with etac, 4=SHVC (Smoothed Hybrid Vertical Coordinate)"         "Flag"
 rconfig  real     etac          namelist,dynamics            1         0.2    i0                  "ETAC"         "znw(k) < etac, eta surfaces are isobaric, 0.2 is a good default"          "Pa/Pa"
+rconfig  real     etad          namelist,dynamics            1         0.8    i0                  "ETAD"         "znw(k) < etad, eta surfaces are smoothed / filtered, 0.8 is a good default"          "Pa/Pa"
+rconfig  integer  shvc_terrain_opt   namelist,dynamics max_domains   1  -                  "SHVC_TERRAIN_OPT" "hybrid_opt=4 only: source of HGT_SMTH, 1=HGT_M_SMTH from met_em (smoothed in WPS geogrid), 2=1-2-1 smoothing of HGT in real.exe"  ""
+rconfig  integer  shvc_smooth_passes namelist,dynamics max_domains  40  -                  "SHVC_SMOOTH_PASSES" "hybrid_opt=4 and shvc_terrain_opt=2 only: number of 1-2-1 smoother passes applied to HGT in real.exe to build HGT_SMTH"  "count"

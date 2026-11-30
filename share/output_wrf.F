@@ -45,7 +45,7 @@
     LOGICAL direct_sw_feedback
 #endif
     INTEGER swint_opt, aer_type,aer_aod550_opt,aer_angexp_opt,aer_ssa_opt,aer_asy_opt, aer_opt
-    REAL    aer_aod550_val,aer_angexp_val,aer_ssa_val,aer_asy_val,etac
+    REAL    aer_aod550_val,aer_angexp_val,aer_ssa_val,aer_asy_val,etac,etad
     REAL    khdif, kvdif, swrad_scat, dampcoef,radt,bldt,cudt
     REAL    dt, adapt_dt_start, adapt_dt_min, adapt_dt_max
     INTEGER sf_urban_physics, w_damping, smooth_option, feedback, surface_input_source, sst_update
@@ -214,6 +214,10 @@
     CALL nl_get_etac       ( 1       , etac )
     IF ( hybrid_opt .EQ. 0 ) THEN
        etac = 0.
+    END IF
+    CALL nl_get_etad       ( 1       , etad )
+    IF ( hybrid_opt .NE. 4 ) THEN
+       etad = 0.
     END IF
 
     IF ( grid_fdda == 1 ) THEN
@@ -997,6 +1001,7 @@ endif
 #if (EM_CORE == 1)
     CALL wrf_put_dom_ti_integer ( fid , 'HYBRID_OPT',  hybrid_opt  , 1 , ierr )
     CALL wrf_put_dom_ti_real    ( fid , 'ETAC'      ,  etac        , 1 , ierr )
+    CALL wrf_put_dom_ti_real    ( fid , 'ETAD'      ,  etad        , 1 , ierr )
 #endif
 
     ! added grib2-specific metadata:  Todd Hutchinson 8/21/2005

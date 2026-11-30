@@ -125,8 +125,8 @@ CONTAINS
 
 SUBROUTINE advect_u   ( u, u_old, tendency,            &
                         ru, rv, rom,                   &
-                        c1, c2,                        &
-                        mut, time_step, config_flags,  &
+                        c1, c2, c5,                    &
+                        mut, mub_p, time_step, config_flags,  &
                         msfux, msfuy, msfvx, msfvy,    &
                         msftx, msfty,                  &
                         fzm, fzp,                      &
@@ -151,7 +151,7 @@ SUBROUTINE advect_u   ( u, u_old, tendency,            &
                                                                       rv,    &
                                                                       rom
 
-   REAL , DIMENSION( ims:ime , jms:jme ) , INTENT(IN   ) :: mut
+   REAL , DIMENSION( ims:ime , jms:jme ) , INTENT(IN   ) :: mut, mub_p
    REAL , DIMENSION( ims:ime , kms:kme , jms:jme ) , INTENT(INOUT) :: tendency
 
    REAL , DIMENSION( ims:ime , jms:jme ) ,         INTENT(IN   ) :: msfux,  &
@@ -165,7 +165,9 @@ SUBROUTINE advect_u   ( u, u_old, tendency,            &
                                                                   fzp,  &
                                                                   rdzw, &
                                                                   c1,   &
-                                                                  c2
+                                                                  c2,   &
+                                                                  c5
+
 
    REAL ,                                        INTENT(IN   ) :: rdx,  &
                                                                   rdy
@@ -1248,7 +1250,7 @@ SUBROUTINE advect_u   ( u, u_old, tendency,            &
 
         DO j = j_start, j_end
         DO k = kts, ktf
-          ub = MIN(ru(its,k,j)-cb*(c1(k)*mut(its,j)+c2(k)), 0.)
+          ub = MIN(ru(its,k,j)-cb*(c1(k)*(mut(its,j)-mub_p(its,j))+c2(k)+c5(k)*mub_p(its,j)), 0.)
           tendency(its,k,j) = tendency(its,k,j)                    &
                       - rdx*ub*(u_old(its+1,k,j) - u_old(its,k,j))
         ENDDO
@@ -1263,7 +1265,7 @@ SUBROUTINE advect_u   ( u, u_old, tendency,            &
 
         DO j = j_start, j_end
         DO k = kts, ktf
-          ub = MAX(ru(ite,k,j)+cb*(c1(k)*mut(ite-1,j)+c2(k)), 0.)
+          ub = MAX(ru(ite,k,j)+cb*(c1(k)*(mut(ite-1,j)-mub_p(ite-1,j))+c2(k)+c5(k)*mub_p(ite-1,j)), 0.)
           tendency(ite,k,j) = tendency(ite,k,j)                    &
                       - rdx*ub*(u_old(ite,k,j) - u_old(ite-1,k,j))
         ENDDO
@@ -1529,8 +1531,8 @@ END SUBROUTINE advect_u
 
 SUBROUTINE advect_v   ( v, v_old, tendency,            &
                         ru, rv, rom,                   &
-                        c1, c2,                        &
-                        mut, time_step, config_flags,  &
+                        c1, c2, c5,                    &
+                        mut, mub_p, time_step, config_flags,  &
                         msfux, msfuy, msfvx, msfvy,    &
                         msftx, msfty,                  &
                         fzm, fzp,                      &
@@ -1555,7 +1557,7 @@ SUBROUTINE advect_v   ( v, v_old, tendency,            &
                                                                       rv,    &
                                                                       rom
 
-   REAL , DIMENSION( ims:ime , jms:jme ) , INTENT(IN   ) :: mut
+   REAL , DIMENSION( ims:ime , jms:jme ) , INTENT(IN   ) :: mut, mub_p
    REAL , DIMENSION( ims:ime , kms:kme , jms:jme ) , INTENT(INOUT) :: tendency
 
    REAL , DIMENSION( ims:ime , jms:jme ) ,         INTENT(IN   ) :: msfux,  &
@@ -1569,7 +1571,9 @@ SUBROUTINE advect_v   ( v, v_old, tendency,            &
                                                                   fzp,  &
                                                                   rdzw, &
                                                                   c1,   &
-                                                                  c2
+                                                                  c2,   &
+                                                                  c5
+
 
    REAL ,                                        INTENT(IN   ) :: rdx,  &
                                                                   rdy
@@ -2716,7 +2720,7 @@ SUBROUTINE advect_v   ( v, v_old, tendency,            &
 
         DO i = i_start, i_end
         DO k = kts, ktf
-          vb = MIN(rv(i,k,jts)-cb*(c1(k)*mut(i,jts)+c2(k)), 0.)
+          vb = MIN(rv(i,k,jts)-cb*(c1(k)*(mut(i,jts)-mub_p(i,jts))+c2(k)+c5(k)*mub_p(i,jts)), 0.)
           tendency(i,k,jts) = tendency(i,k,jts)                    &
                       - rdy*vb*(v_old(i,k,jts+1) - v_old(i,k,jts))
         ENDDO
@@ -2731,7 +2735,7 @@ SUBROUTINE advect_v   ( v, v_old, tendency,            &
 
         DO i = i_start, i_end
         DO k = kts, ktf
-          vb = MAX(rv(i,k,jte)+cb*(c1(k)*mut(i,jte-1)+c2(k)), 0.)
+          vb = MAX(rv(i,k,jte)+cb*(c1(k)*(mut(i,jte-1)-mub_p(i,jte-1))+c2(k)+c5(k)*mub_p(i,jte-1)), 0.)
           tendency(i,k,jte) = tendency(i,k,jte)                    &
                       - rdy*vb*(v_old(i,k,jte) - v_old(i,k,jte-1))
         ENDDO
@@ -3069,6 +3073,7 @@ SUBROUTINE advect_scalar   ( field, field_old, tendency,    &
                                                                   rdzw, &
                                                                   c1,   &
                                                                   c2
+
 
    REAL ,                                        INTENT(IN   ) :: rdx,  &
                                                                   rdy
@@ -6069,8 +6074,8 @@ END SUBROUTINE advect_w
 SUBROUTINE advect_scalar_pd   ( field, field_old, tendency,    &
                                 h_tendency, z_tendency,        &
                                 ru, rv, rom,                   &
-                                c1, c2,                        &
-                                mut, mub, mu_old,              &
+                                c1, c2, c5,                    &
+                                mut, mub, mu_old, mub_p,       &
                                 time_step, config_flags,       &
                                 tenddec,                       &
                                 msfux, msfuy, msfvx, msfvy,    &
@@ -6110,7 +6115,7 @@ SUBROUTINE advect_scalar_pd   ( field, field_old, tendency,    &
                                                                       rv,        &
                                                                       rom
 
-   REAL , DIMENSION( ims:ime , jms:jme ) , INTENT(IN   ) :: mut, mub, mu_old
+   REAL , DIMENSION( ims:ime , jms:jme ) , INTENT(IN   ) :: mut, mub, mu_old, mub_p
    REAL , DIMENSION( ims:ime , kms:kme , jms:jme ) , INTENT(INOUT) :: tendency
    REAL , DIMENSION( ims:ime , kms:kme , jms:jme ) , INTENT(  OUT) :: h_tendency, z_tendency
 
@@ -6125,7 +6130,8 @@ SUBROUTINE advect_scalar_pd   ( field, field_old, tendency,    &
                                                                   fzp,  &
                                                                   rdzw, &
                                                                   c1,   &
-                                                                  c2
+                                                                  c2,   &
+                                                                  c5
 
    REAL ,                                        INTENT(IN   ) :: rdx,  &
                                                                   rdy,  &
@@ -6280,7 +6286,8 @@ SUBROUTINE advect_scalar_pd   ( field, field_old, tendency,    &
         DO i = i_start, i_end
 
           dy = 2./(msftx(i,j)+msftx(i,j-1))/rdy  ! ADT eqn 48 d/dy
-          mu = 0.5*((c1(k)*mut(i,j)+c2(k))+(c1(k)*mut(i,j-1)+c2(k)))
+          mu = 0.5*((c1(k)*(mut(i,j  )-mub_p(i,j  ))+c2(k)+c5(k)*mub_p(i,j  ))   &
+                   +(c1(k)*(mut(i,j-1)-mub_p(i,j-1))+c2(k)+c5(k)*mub_p(i,j-1)))
           vel = rv(i,k,j)
           cr = vel*dt/dy/mu
           fqyl(i,k,j) = mu*(dy/dt)*flux_upwind(field_old(i,k,j-1), field_old(i,k,j  ), cr)
@@ -6300,7 +6307,8 @@ SUBROUTINE advect_scalar_pd   ( field, field_old, tendency,    &
             DO i = i_start, i_end
 
               dy = 2./(msftx(i,j)+msftx(i,j-1))/rdy  ! ADT eqn 48 d/dy
-              mu = 0.5*((c1(k)*mut(i,j)+c2(k))+(c1(k)*mut(i,j-1)+c2(k)))
+              mu = 0.5*((c1(k)*(mut(i,j  )-mub_p(i,j  ))+c2(k)+c5(k)*mub_p(i,j  ))   &
+                       +(c1(k)*(mut(i,j-1)-mub_p(i,j-1))+c2(k)+c5(k)*mub_p(i,j-1)))
               vel = rv(i,k,j)
               cr = vel*dt/dy/mu
               fqyl(i,k,j) = mu*(dy/dt)*flux_upwind(field_old(i,k,j-1), field_old(i,k,j  ), cr)
@@ -6319,7 +6327,8 @@ SUBROUTINE advect_scalar_pd   ( field, field_old, tendency,    &
             DO i = i_start, i_end
 
               dy = 2./(msftx(i,j)+msftx(i,j-1))/rdy  ! ADT eqn 48 d/dy
-              mu = 0.5*((c1(k)*mut(i,j)+c2(k))+(c1(k)*mut(i,j-1)+c2(k)))
+              mu = 0.5*((c1(k)*(mut(i,j  )-mub_p(i,j  ))+c2(k)+c5(k)*mub_p(i,j  ))   &
+                       +(c1(k)*(mut(i,j-1)-mub_p(i,j-1))+c2(k)+c5(k)*mub_p(i,j-1)))
               vel = rv(i,k,j)
               cr = vel*dt/dy/mu
               fqyl(i,k,j) = mu*(dy/dt)*flux_upwind(field_old(i,k,j-1), field_old(i,k,j  ), cr)
@@ -6337,7 +6346,8 @@ SUBROUTINE advect_scalar_pd   ( field, field_old, tendency,    &
             DO i = i_start, i_end
 
               dy = 2./(msftx(i,j)+msftx(i,j-1))/rdy  ! ADT eqn 48 d/dy
-              mu = 0.5*((c1(k)*mut(i,j)+c2(k))+(c1(k)*mut(i,j-1)+c2(k)))
+              mu = 0.5*((c1(k)*(mut(i,j  )-mub_p(i,j  ))+c2(k)+c5(k)*mub_p(i,j  ))   &
+                       +(c1(k)*(mut(i,j-1)-mub_p(i,j-1))+c2(k)+c5(k)*mub_p(i,j-1)))
               vel = rv(i,k,j)
               cr = vel*dt/dy/mu
               fqyl(i,k,j) = mu*(dy/dt)*flux_upwind(field_old(i,k,j-1), field_old(i,k,j  ), cr)
@@ -6355,7 +6365,8 @@ SUBROUTINE advect_scalar_pd   ( field, field_old, tendency,    &
             DO i = i_start, i_end
 
               dy = 2./(msftx(i,j)+msftx(i,j-1))/rdy  ! ADT eqn 48 d/dy
-              mu = 0.5*((c1(k)*mut(i,j)+c2(k))+(c1(k)*mut(i,j-1)+c2(k)))
+              mu = 0.5*((c1(k)*(mut(i,j  )-mub_p(i,j  ))+c2(k)+c5(k)*mub_p(i,j  ))   &
+                       +(c1(k)*(mut(i,j-1)-mub_p(i,j-1))+c2(k)+c5(k)*mub_p(i,j-1)))
               vel = rv(i,k,j)
               cr = vel*dt/dy/mu
               fqyl(i,k,j) = mu*(dy/dt)*flux_upwind(field_old(i,k,j-1), field_old(i,k,j  ), cr)
@@ -6411,7 +6422,8 @@ SUBROUTINE advect_scalar_pd   ( field, field_old, tendency,    &
         DO i = i_start_f, i_end_f
 
           dx = 2./(msfty(i,j)+msfty(i-1,j))/rdx  ! ADT eqn 48 d/dx
-          mu = 0.5*((c1(k)*mut(i,j)+c2(k))+(c1(k)*mut(i-1,j)+c2(k)))
+          mu = 0.5*((c1(k)*(mut(i  ,j)-mub_p(i  ,j))+c2(k)+c5(k)*mub_p(i  ,j))   &
+                   +(c1(k)*(mut(i-1,j)-mub_p(i-1,j))+c2(k)+c5(k)*mub_p(i-1,j)))
           vel = ru(i,k,j)
           cr = vel*dt/dx/mu
           fqxl(i,k,j) = mu*(dx/dt)*flux_upwind(field_old(i-1,k,j), field_old(i,k,j  ), cr)
@@ -6434,7 +6446,8 @@ SUBROUTINE advect_scalar_pd   ( field, field_old, tendency,    &
             IF(i == ids+1) THEN ! second order
               DO k=kts,ktf
                 dx = 2./(msfty(i,j)+msfty(i-1,j))/rdx  ! ADT eqn 48 d/dx
-                mu = 0.5*((c1(k)*mut(i,j)+c2(k))+(c1(k)*mut(i-1,j)+c2(k)))
+                mu = 0.5*((c1(k)*(mut(i  ,j)-mub_p(i  ,j))+c2(k)+c5(k)*mub_p(i  ,j))   &
+                         +(c1(k)*(mut(i-1,j)-mub_p(i-1,j))+c2(k)+c5(k)*mub_p(i-1,j)))
                 vel = ru(i,k,j)/mu
                 cr = vel*dt/dx
                 fqxl(i,k,j) = mu*(dx/dt)*flux_upwind(field_old(i-1,k,j), field_old(i,k,j  ), cr)
@@ -6447,7 +6460,8 @@ SUBROUTINE advect_scalar_pd   ( field, field_old, tendency,    &
             IF(i == ids+2) THEN  ! fourth order
               DO k=kts,ktf
                 dx = 2./(msfty(i,j)+msfty(i-1,j))/rdx  ! ADT eqn 48 d/dx
-                mu = 0.5*((c1(k)*mut(i,j)+c2(k))+(c1(k)*mut(i-1,j)+c2(k)))
+                mu = 0.5*((c1(k)*(mut(i  ,j)-mub_p(i  ,j))+c2(k)+c5(k)*mub_p(i  ,j))   &
+                         +(c1(k)*(mut(i-1,j)-mub_p(i-1,j))+c2(k)+c5(k)*mub_p(i-1,j)))
                 vel = ru(i,k,j)
                 cr = vel*dt/dx/mu
                 fqxl(i,k,j) = mu*(dx/dt)*flux_upwind(field_old(i-1,k,j), field_old(i,k,j  ), cr)
@@ -6469,7 +6483,8 @@ SUBROUTINE advect_scalar_pd   ( field, field_old, tendency,    &
             IF( i == ide-1 ) THEN ! second order flux next to the boundary
               DO k=kts,ktf
                 dx = 2./(msfty(i,j)+msfty(i-1,j))/rdx  ! ADT eqn 48 d/dx
-                mu = 0.5*((c1(k)*mut(i,j)+c2(k))+(c1(k)*mut(i-1,j)+c2(k)))
+                mu = 0.5*((c1(k)*(mut(i  ,j)-mub_p(i  ,j))+c2(k)+c5(k)*mub_p(i  ,j))   &
+                         +(c1(k)*(mut(i-1,j)-mub_p(i-1,j))+c2(k)+c5(k)*mub_p(i-1,j)))
                 vel = ru(i,k,j)
                 cr = vel*dt/dx/mu
                 fqxl(i,k,j) = mu*(dx/dt)*flux_upwind(field_old(i-1,k,j), field_old(i,k,j  ), cr)
@@ -6483,7 +6498,8 @@ SUBROUTINE advect_scalar_pd   ( field, field_old, tendency,    &
             IF( i == ide-2 ) THEN ! fourth order flux one in from the boundary
               DO k=kts,ktf
                 dx = 2./(msfty(i,j)+msfty(i-1,j))/rdx  ! ADT eqn 48 d/dx
-                mu = 0.5*((c1(k)*mut(i,j)+c2(k))+(c1(k)*mut(i-1,j)+c2(k)))
+                mu = 0.5*((c1(k)*(mut(i  ,j)-mub_p(i  ,j))+c2(k)+c5(k)*mub_p(i  ,j))   &
+                         +(c1(k)*(mut(i-1,j)-mub_p(i-1,j))+c2(k)+c5(k)*mub_p(i-1,j)))
                 vel = ru(i,k,j)
                 cr = vel*dt/dx/mu
                 fqxl(i,k,j) = mu*(dx/dt)*flux_upwind(field_old(i-1,k,j), field_old(i,k,j  ), cr)
@@ -6556,7 +6572,8 @@ SUBROUTINE advect_scalar_pd   ( field, field_old, tendency,    &
         DO i = i_start, i_end
 
           dy = 2./(msftx(i,j)+msftx(i,j-1))/rdy  ! ADT eqn 48 d/dy
-          mu = 0.5*((c1(k)*mut(i,j)+c2(k))+(c1(k)*mut(i,j-1)+c2(k)))
+          mu = 0.5*((c1(k)*(mut(i,j  )-mub_p(i,j  ))+c2(k)+c5(k)*mub_p(i,j  ))   &
+                   +(c1(k)*(mut(i,j-1)-mub_p(i,j-1))+c2(k)+c5(k)*mub_p(i,j-1)))
           vel = rv(i,k,j)
           cr = vel*dt/dy/mu
           fqyl(i,k,j) = mu*(dy/dt)*flux_upwind(field_old(i,k,j-1), field_old(i,k,j  ), cr)
@@ -6576,7 +6593,8 @@ SUBROUTINE advect_scalar_pd   ( field, field_old, tendency,    &
             DO i = i_start, i_end
 
               dy = 2./(msftx(i,j)+msftx(i,j-1))/rdy  ! ADT eqn 48 d/dy
-              mu = 0.5*((c1(k)*mut(i,j)+c2(k))+(c1(k)*mut(i,j-1)+c2(k)))
+              mu = 0.5*((c1(k)*(mut(i,j  )-mub_p(i,j  ))+c2(k)+c5(k)*mub_p(i,j  ))   &
+                       +(c1(k)*(mut(i,j-1)-mub_p(i,j-1))+c2(k)+c5(k)*mub_p(i,j-1)))
               vel = rv(i,k,j)
               cr = vel*dt/dy/mu
               fqyl(i,k,j) = mu*(dy/dt)*flux_upwind(field_old(i,k,j-1), field_old(i,k,j  ), cr)
@@ -6595,7 +6613,8 @@ SUBROUTINE advect_scalar_pd   ( field, field_old, tendency,    &
             DO i = i_start, i_end
 
               dy = 2./(msftx(i,j)+msftx(i,j-1))/rdy  ! ADT eqn 48 d/dy
-              mu = 0.5*((c1(k)*mut(i,j)+c2(k))+(c1(k)*mut(i,j-1)+c2(k)))
+              mu = 0.5*((c1(k)*(mut(i,j  )-mub_p(i,j  ))+c2(k)+c5(k)*mub_p(i,j  ))   &
+                       +(c1(k)*(mut(i,j-1)-mub_p(i,j-1))+c2(k)+c5(k)*mub_p(i,j-1)))
               vel = rv(i,k,j)
               cr = vel*dt/dy/mu
               fqyl(i,k,j) = mu*(dy/dt)*flux_upwind(field_old(i,k,j-1), field_old(i,k,j  ), cr)
@@ -6613,7 +6632,8 @@ SUBROUTINE advect_scalar_pd   ( field, field_old, tendency,    &
             DO i = i_start, i_end
 
               dy = 2./(msftx(i,j)+msftx(i,j-1))/rdy  ! ADT eqn 48 d/dy
-              mu = 0.5*((c1(k)*mut(i,j)+c2(k))+(c1(k)*mut(i,j-1)+c2(k)))
+              mu = 0.5*((c1(k)*(mut(i,j  )-mub_p(i,j  ))+c2(k)+c5(k)*mub_p(i,j  ))   &
+                       +(c1(k)*(mut(i,j-1)-mub_p(i,j-1))+c2(k)+c5(k)*mub_p(i,j-1)))
               vel = rv(i,k,j)
               cr = vel*dt/dy/mu
               fqyl(i,k,j) = mu*(dy/dt)*flux_upwind(field_old(i,k,j-1), field_old(i,k,j  ), cr)
@@ -6631,7 +6651,8 @@ SUBROUTINE advect_scalar_pd   ( field, field_old, tendency,    &
             DO i = i_start, i_end
 
               dy = 2./(msftx(i,j)+msftx(i,j-1))/rdy  ! ADT eqn 48 d/dy
-              mu = 0.5*((c1(k)*mut(i,j)+c2(k))+(c1(k)*mut(i,j-1)+c2(k)))
+              mu = 0.5*((c1(k)*(mut(i,j  )-mub_p(i,j  ))+c2(k)+c5(k)*mub_p(i,j  ))   &
+                       +(c1(k)*(mut(i,j-1)-mub_p(i,j-1))+c2(k)+c5(k)*mub_p(i,j-1)))
               vel = rv(i,k,j)
               cr = vel*dt/dy/mu
               fqyl(i,k,j) = mu*(dy/dt)*flux_upwind(field_old(i,k,j-1), field_old(i,k,j  ), cr)
@@ -6687,7 +6708,8 @@ SUBROUTINE advect_scalar_pd   ( field, field_old, tendency,    &
         DO i = i_start_f, i_end_f
 
           dx = 2./(msfty(i,j)+msfty(i-1,j))/rdx  ! ADT eqn 48 d/dx
-          mu = 0.5*((c1(k)*mut(i,j)+c2(k))+(c1(k)*mut(i-1,j)+c2(k)))
+          mu = 0.5*((c1(k)*(mut(i  ,j)-mub_p(i  ,j))+c2(k)+c5(k)*mub_p(i  ,j))   &
+                   +(c1(k)*(mut(i-1,j)-mub_p(i-1,j))+c2(k)+c5(k)*mub_p(i-1,j)))
           vel = ru(i,k,j)
           cr = vel*dt/dx/mu
           fqxl(i,k,j) = mu*(dx/dt)*flux_upwind(field_old(i-1,k,j), field_old(i,k,j  ), cr)
@@ -6710,7 +6732,8 @@ SUBROUTINE advect_scalar_pd   ( field, field_old, tendency,    &
             IF(i == ids+1) THEN ! second order
               DO k=kts,ktf
                 dx = 2./(msfty(i,j)+msfty(i-1,j))/rdx  ! ADT eqn 48 d/dx
-                mu = 0.5*((c1(k)*mut(i,j)+c2(k))+(c1(k)*mut(i-1,j)+c2(k)))
+                mu = 0.5*((c1(k)*(mut(i  ,j)-mub_p(i  ,j))+c2(k)+c5(k)*mub_p(i  ,j))   &
+                         +(c1(k)*(mut(i-1,j)-mub_p(i-1,j))+c2(k)+c5(k)*mub_p(i-1,j)))
                 vel = ru(i,k,j)/mu
                 cr = vel*dt/dx
                 fqxl(i,k,j) = mu*(dx/dt)*flux_upwind(field_old(i-1,k,j), field_old(i,k,j  ), cr)
@@ -6723,7 +6746,8 @@ SUBROUTINE advect_scalar_pd   ( field, field_old, tendency,    &
             IF(i == ids+2) THEN  ! third order
               DO k=kts,ktf
                 dx = 2./(msfty(i,j)+msfty(i-1,j))/rdx  ! ADT eqn 48 d/dx
-                mu = 0.5*((c1(k)*mut(i,j)+c2(k))+(c1(k)*mut(i-1,j)+c2(k)))
+                mu = 0.5*((c1(k)*(mut(i  ,j)-mub_p(i  ,j))+c2(k)+c5(k)*mub_p(i  ,j))   &
+                         +(c1(k)*(mut(i-1,j)-mub_p(i-1,j))+c2(k)+c5(k)*mub_p(i-1,j)))
                 vel = ru(i,k,j)
                 cr = vel*dt/dx/mu
                 fqxl(i,k,j) = mu*(dx/dt)*flux_upwind(field_old(i-1,k,j), field_old(i,k,j  ), cr)
@@ -6745,7 +6769,8 @@ SUBROUTINE advect_scalar_pd   ( field, field_old, tendency,    &
             IF( i == ide-1 ) THEN ! second order flux next to the boundary
               DO k=kts,ktf
                 dx = 2./(msfty(i,j)+msfty(i-1,j))/rdx  ! ADT eqn 48 d/dx
-                mu = 0.5*((c1(k)*mut(i,j)+c2(k))+(c1(k)*mut(i-1,j)+c2(k)))
+                mu = 0.5*((c1(k)*(mut(i  ,j)-mub_p(i  ,j))+c2(k)+c5(k)*mub_p(i  ,j))   &
+                         +(c1(k)*(mut(i-1,j)-mub_p(i-1,j))+c2(k)+c5(k)*mub_p(i-1,j)))
                 vel = ru(i,k,j)
                 cr = vel*dt/dx/mu
                 fqxl(i,k,j) = mu*(dx/dt)*flux_upwind(field_old(i-1,k,j), field_old(i,k,j  ), cr)
@@ -6759,7 +6784,8 @@ SUBROUTINE advect_scalar_pd   ( field, field_old, tendency,    &
             IF( i == ide-2 ) THEN ! third order flux one in from the boundary
               DO k=kts,ktf
                 dx = 2./(msfty(i,j)+msfty(i-1,j))/rdx  ! ADT eqn 48 d/dx
-                mu = 0.5*((c1(k)*mut(i,j)+c2(k))+(c1(k)*mut(i-1,j)+c2(k)))
+                mu = 0.5*((c1(k)*(mut(i  ,j)-mub_p(i  ,j))+c2(k)+c5(k)*mub_p(i  ,j))   &
+                         +(c1(k)*(mut(i-1,j)-mub_p(i-1,j))+c2(k)+c5(k)*mub_p(i-1,j)))
                 vel = ru(i,k,j)
                 cr = vel*dt/dx/mu
                 fqxl(i,k,j) = mu*(dx/dt)*flux_upwind(field_old(i-1,k,j), field_old(i,k,j  ), cr)
@@ -6830,7 +6856,8 @@ SUBROUTINE advect_scalar_pd   ( field, field_old, tendency,    &
         DO i = i_start, i_end
 
           dy = 2./(msftx(i,j)+msftx(i,j-1))/rdy  ! ADT eqn 48 d/dy
-          mu = 0.5*((c1(k)*mut(i,j)+c2(k))+(c1(k)*mut(i,j-1)+c2(k)))
+          mu = 0.5*((c1(k)*(mut(i,j  )-mub_p(i,j  ))+c2(k)+c5(k)*mub_p(i,j  ))   &
+                   +(c1(k)*(mut(i,j-1)-mub_p(i,j-1))+c2(k)+c5(k)*mub_p(i,j-1)))
           vel = rv(i,k,j)
           cr = vel*dt/dy/mu
           fqyl(i,k,j) = mu*(dy/dt)*flux_upwind(field_old(i,k,j-1), field_old(i,k,j  ), cr)
@@ -6849,7 +6876,8 @@ SUBROUTINE advect_scalar_pd   ( field, field_old, tendency,    &
             DO i = i_start, i_end
 
               dy = 2./(msftx(i,j)+msftx(i,j-1))/rdy  ! ADT eqn 48 d/dy
-              mu = 0.5*((c1(k)*mut(i,j)+c2(k))+(c1(k)*mut(i,j-1)+c2(k)))
+              mu = 0.5*((c1(k)*(mut(i,j  )-mub_p(i,j  ))+c2(k)+c5(k)*mub_p(i,j  ))   &
+                       +(c1(k)*(mut(i,j-1)-mub_p(i,j-1))+c2(k)+c5(k)*mub_p(i,j-1)))
               vel = rv(i,k,j)
               cr = vel*dt/dy/mu
               fqyl(i,k,j) = mu*(dy/dt)*flux_upwind(field_old(i,k,j-1), field_old(i,k,j  ), cr)
@@ -6868,7 +6896,8 @@ SUBROUTINE advect_scalar_pd   ( field, field_old, tendency,    &
             DO i = i_start, i_end
 
               dy = 2./(msftx(i,j)+msftx(i,j-1))/rdy  ! ADT eqn 48 d/dy
-              mu = 0.5*((c1(k)*mut(i,j)+c2(k))+(c1(k)*mut(i,j-1)+c2(k)))
+              mu = 0.5*((c1(k)*(mut(i,j  )-mub_p(i,j  ))+c2(k)+c5(k)*mub_p(i,j  ))   &
+                       +(c1(k)*(mut(i,j-1)-mub_p(i,j-1))+c2(k)+c5(k)*mub_p(i,j-1)))
               vel = rv(i,k,j)
               cr = vel*dt/dy/mu
               fqyl(i,k,j) = mu*(dy/dt)*flux_upwind(field_old(i,k,j-1), field_old(i,k,j  ), cr)
@@ -6921,7 +6950,8 @@ SUBROUTINE advect_scalar_pd   ( field, field_old, tendency,    &
         DO i = i_start_f, i_end_f
 
           dx = 2./(msfty(i,j)+msfty(i-1,j))/rdx  ! ADT eqn 48 d/dx
-          mu = 0.5*((c1(k)*mut(i,j)+c2(k))+(c1(k)*mut(i-1,j)+c2(k)))
+          mu = 0.5*((c1(k)*(mut(i  ,j)-mub_p(i  ,j))+c2(k)+c5(k)*mub_p(i  ,j))   &
+                   +(c1(k)*(mut(i-1,j)-mub_p(i-1,j))+c2(k)+c5(k)*mub_p(i-1,j)))
           vel = ru(i,k,j)
           cr = vel*dt/dx/mu
           fqxl(i,k,j) = mu*(dx/dt)*flux_upwind(field_old(i-1,k,j), field_old(i,k,j  ), cr)
@@ -6941,7 +6971,8 @@ SUBROUTINE advect_scalar_pd   ( field, field_old, tendency,    &
             DO k=kts,ktf
 
               dx = 2./(msfty(i,j)+msfty(i-1,j))/rdx  ! ADT eqn 48 d/dx
-              mu = 0.5*((c1(k)*mut(i,j)+c2(k))+(c1(k)*mut(i-1,j)+c2(k)))
+              mu = 0.5*((c1(k)*(mut(i  ,j)-mub_p(i  ,j))+c2(k)+c5(k)*mub_p(i  ,j))   &
+                       +(c1(k)*(mut(i-1,j)-mub_p(i-1,j))+c2(k)+c5(k)*mub_p(i-1,j)))
               vel = ru(i,k,j)/mu
               cr = vel*dt/dx
               fqxl(i,k,j) = mu*(dx/dt)*flux_upwind(field_old(i-1,k,j), field_old(i,k,j  ), cr)
@@ -6960,7 +6991,8 @@ SUBROUTINE advect_scalar_pd   ( field, field_old, tendency,    &
             i = ide-1
             DO k=kts,ktf
               dx = 2./(msfty(i,j)+msfty(i-1,j))/rdx  ! ADT eqn 48 d/dx
-              mu = 0.5*((c1(k)*mut(i,j)+c2(k))+(c1(k)*mut(i-1,j)+c2(k)))
+              mu = 0.5*((c1(k)*(mut(i  ,j)-mub_p(i  ,j))+c2(k)+c5(k)*mub_p(i  ,j))   &
+                       +(c1(k)*(mut(i-1,j)-mub_p(i-1,j))+c2(k)+c5(k)*mub_p(i-1,j)))
               vel = ru(i,k,j)
               cr = vel*dt/dx/mu
               fqxl(i,k,j) = mu*(dx/dt)*flux_upwind(field_old(i-1,k,j), field_old(i,k,j  ), cr)
@@ -7028,7 +7060,8 @@ SUBROUTINE advect_scalar_pd   ( field, field_old, tendency,    &
         DO i = i_start, i_end
 
           dy = 2./(msftx(i,j)+msftx(i,j-1))/rdy  ! ADT eqn 48 d/dy
-          mu = 0.5*((c1(k)*mut(i,j)+c2(k))+(c1(k)*mut(i,j-1)+c2(k)))
+          mu = 0.5*((c1(k)*(mut(i,j  )-mub_p(i,j  ))+c2(k)+c5(k)*mub_p(i,j  ))   &
+                   +(c1(k)*(mut(i,j-1)-mub_p(i,j-1))+c2(k)+c5(k)*mub_p(i,j-1)))
           vel = rv(i,k,j)
           cr = vel*dt/dy/mu
           fqyl(i,k,j) = mu*(dy/dt)*flux_upwind(field_old(i,k,j-1), field_old(i,k,j  ), cr)
@@ -7047,7 +7080,8 @@ SUBROUTINE advect_scalar_pd   ( field, field_old, tendency,    &
             DO i = i_start, i_end
 
               dy = 2./(msftx(i,j)+msftx(i,j-1))/rdy  ! ADT eqn 48 d/dy
-              mu = 0.5*((c1(k)*mut(i,j)+c2(k))+(c1(k)*mut(i,j-1)+c2(k)))
+              mu = 0.5*((c1(k)*(mut(i,j  )-mub_p(i,j  ))+c2(k)+c5(k)*mub_p(i,j  ))   &
+                       +(c1(k)*(mut(i,j-1)-mub_p(i,j-1))+c2(k)+c5(k)*mub_p(i,j-1)))
               vel = rv(i,k,j)
               cr = vel*dt/dy/mu
               fqyl(i,k,j) = mu*(dy/dt)*flux_upwind(field_old(i,k,j-1), field_old(i,k,j  ), cr)
@@ -7066,7 +7100,8 @@ SUBROUTINE advect_scalar_pd   ( field, field_old, tendency,    &
             DO i = i_start, i_end
 
               dy = 2./(msftx(i,j)+msftx(i,j-1))/rdy  ! ADT eqn 48 d/dy
-              mu = 0.5*((c1(k)*mut(i,j)+c2(k))+(c1(k)*mut(i,j-1)+c2(k)))
+              mu = 0.5*((c1(k)*(mut(i,j  )-mub_p(i,j  ))+c2(k)+c5(k)*mub_p(i,j  ))   &
+                       +(c1(k)*(mut(i,j-1)-mub_p(i,j-1))+c2(k)+c5(k)*mub_p(i,j-1)))
               vel = rv(i,k,j)
               cr = vel*dt/dy/mu
               fqyl(i,k,j) = mu*(dy/dt)*flux_upwind(field_old(i,k,j-1), field_old(i,k,j  ), cr)
@@ -7119,7 +7154,8 @@ SUBROUTINE advect_scalar_pd   ( field, field_old, tendency,    &
         DO i = i_start_f, i_end_f
 
           dx = 2./(msfty(i,j)+msfty(i-1,j))/rdx  ! ADT eqn 48 d/dx
-          mu = 0.5*((c1(k)*mut(i,j)+c2(k))+(c1(k)*mut(i-1,j)+c2(k)))
+          mu = 0.5*((c1(k)*(mut(i  ,j)-mub_p(i  ,j))+c2(k)+c5(k)*mub_p(i  ,j))   &
+                   +(c1(k)*(mut(i-1,j)-mub_p(i-1,j))+c2(k)+c5(k)*mub_p(i-1,j)))
           vel = ru(i,k,j)
           cr = vel*dt/dx/mu
           fqxl(i,k,j) = mu*(dx/dt)*flux_upwind(field_old(i-1,k,j), field_old(i,k,j  ), cr)
@@ -7140,7 +7176,8 @@ SUBROUTINE advect_scalar_pd   ( field, field_old, tendency,    &
             DO k=kts,ktf
 
               dx = 2./(msfty(i,j)+msfty(i-1,j))/rdx  ! ADT eqn 48 d/dx
-              mu = 0.5*((c1(k)*mut(i,j)+c2(k))+(c1(k)*mut(i-1,j)+c2(k)))
+              mu = 0.5*((c1(k)*(mut(i  ,j)-mub_p(i  ,j))+c2(k)+c5(k)*mub_p(i  ,j))   &
+                       +(c1(k)*(mut(i-1,j)-mub_p(i-1,j))+c2(k)+c5(k)*mub_p(i-1,j)))
               vel = ru(i,k,j)/mu
               cr = vel*dt/dx
               fqxl(i,k,j) = mu*(dx/dt)*flux_upwind(field_old(i-1,k,j), field_old(i,k,j  ), cr)
@@ -7159,7 +7196,8 @@ SUBROUTINE advect_scalar_pd   ( field, field_old, tendency,    &
             i = ide-1
             DO k=kts,ktf
               dx = 2./(msfty(i,j)+msfty(i-1,j))/rdx  ! ADT eqn 48 d/dx
-              mu = 0.5*((c1(k)*mut(i,j)+c2(k))+(c1(k)*mut(i-1,j)+c2(k)))
+              mu = 0.5*((c1(k)*(mut(i  ,j)-mub_p(i  ,j))+c2(k)+c5(k)*mub_p(i  ,j))   &
+                       +(c1(k)*(mut(i-1,j)-mub_p(i-1,j))+c2(k)+c5(k)*mub_p(i-1,j)))
               vel = ru(i,k,j)
               cr = vel*dt/dx/mu
               fqxl(i,k,j) = mu*(dx/dt)*flux_upwind(field_old(i-1,k,j), field_old(i,k,j  ), cr)
@@ -7212,7 +7250,8 @@ SUBROUTINE advect_scalar_pd   ( field, field_old, tendency,    &
         DO k=kts,ktf
         DO i = i_start, i_end
            dy = 2./(msftx(i,j)+msftx(i,j-1))/rdy  ! ADT eqn 48 d/dy
-           mu = 0.5*((c1(k)*mut(i,j)+c2(k))+(c1(k)*mut(i,j-1)+c2(k)))
+           mu = 0.5*((c1(k)*(mut(i,j  )-mub_p(i,j  ))+c2(k)+c5(k)*mub_p(i,j  ))   &
+                    +(c1(k)*(mut(i,j-1)-mub_p(i,j-1))+c2(k)+c5(k)*mub_p(i,j-1)))
            vel = rv(i,k,j)
            cr = vel*dt/dy/mu
            fqyl(i,k,j) = mu*(dy/dt)*flux_upwind(field_old(i,k,j-1), field_old(i,k,j  ), cr)
@@ -7231,7 +7270,8 @@ SUBROUTINE advect_scalar_pd   ( field, field_old, tendency,    &
         DO k=kts,ktf
         DO i = i_start, i_end+1
             dx = 2./(msfty(i,j)+msfty(i-1,j))/rdx ! ADT eqn 48 d/dx
-            mu = 0.5*((c1(k)*mut(i,j)+c2(k))+(c1(k)*mut(i-1,j)+c2(k)))
+            mu = 0.5*((c1(k)*(mut(i  ,j)-mub_p(i  ,j))+c2(k)+c5(k)*mub_p(i  ,j))   &
+                     +(c1(k)*(mut(i-1,j)-mub_p(i-1,j))+c2(k)+c5(k)*mub_p(i-1,j)))
             vel = ru(i,k,j)
             cr = vel*dt/dx/mu
             fqxl(i,k,j) = mu*(dx/dt)*flux_upwind(field_old(i-1,k,j), field_old(i,k,j  ), cr)
@@ -7391,7 +7431,8 @@ SUBROUTINE advect_scalar_pd   ( field, field_old, tendency,    &
          DO k=kts+3,ktf-2
          DO i = i_start, i_end
            dz = 2./(rdzw(k)+rdzw(k-1))
-           mu = 0.5*((c1(k)*mut(i,j)+c2(k))+(c1(k)*mut(i,j)+c2(k)))
+           mu = 0.5*((c1(k)*(mut(i,j)-mub_p(i,j))+c2(k)+c5(k)*mub_p(i,j))   &
+                    +(c1(k)*(mut(i,j)-mub_p(i,j))+c2(k)+c5(k)*mub_p(i,j)))
            vel = rom(i,k,j)
            cr = vel*dt/dz/mu
            fqzl(i,k,j) = mu*(dz/dt)*flux_upwind(field_old(i,k-1,j), field_old(i,k,j  ), cr)
@@ -7406,7 +7447,8 @@ SUBROUTINE advect_scalar_pd   ( field, field_old, tendency,    &
 
            k=kts+1
            dz = 2./(rdzw(k)+rdzw(k-1))
-           mu = 0.5*((c1(k)*mut(i,j)+c2(k))+(c1(k)*mut(i,j)+c2(k)))
+           mu = 0.5*((c1(k)*(mut(i,j)-mub_p(i,j))+c2(k)+c5(k)*mub_p(i,j))   &
+                    +(c1(k)*(mut(i,j)-mub_p(i,j))+c2(k)+c5(k)*mub_p(i,j)))
            vel = rom(i,k,j)
            cr = vel*dt/dz/mu
            fqzl(i,k,j) = mu*(dz/dt)*flux_upwind(field_old(i,k-1,j), field_old(i,k,j  ), cr)
@@ -7418,7 +7460,8 @@ SUBROUTINE advect_scalar_pd   ( field, field_old, tendency,    &
 
            k=kts+2
            dz = 2./(rdzw(k)+rdzw(k-1))
-           mu = 0.5*((c1(k)*mut(i,j)+c2(k))+(c1(k)*mut(i,j)+c2(k)))
+           mu = 0.5*((c1(k)*(mut(i,j)-mub_p(i,j))+c2(k)+c5(k)*mub_p(i,j))   &
+                    +(c1(k)*(mut(i,j)-mub_p(i,j))+c2(k)+c5(k)*mub_p(i,j)))
            vel = rom(i,k,j)
            cr = vel*dt/dz/mu
            fqzl(i,k,j) = mu*(dz/dt)*flux_upwind(field_old(i,k-1,j), field_old(i,k,j  ), cr)
@@ -7433,7 +7476,8 @@ SUBROUTINE advect_scalar_pd   ( field, field_old, tendency,    &
 
            k=ktf-1
            dz = 2./(rdzw(k)+rdzw(k-1))
-           mu = 0.5*((c1(k)*mut(i,j)+c2(k))+(c1(k)*mut(i,j)+c2(k)))
+           mu = 0.5*((c1(k)*(mut(i,j)-mub_p(i,j))+c2(k)+c5(k)*mub_p(i,j))   &
+                    +(c1(k)*(mut(i,j)-mub_p(i,j))+c2(k)+c5(k)*mub_p(i,j)))
            vel = rom(i,k,j)
            cr = vel*dt/dz/mu
            fqzl(i,k,j) = mu*(dz/dt)*flux_upwind(field_old(i,k-1,j), field_old(i,k,j  ), cr)
@@ -7448,7 +7492,8 @@ SUBROUTINE advect_scalar_pd   ( field, field_old, tendency,    &
 
            k=ktf
            dz = 2./(rdzw(k)+rdzw(k-1))
-           mu = 0.5*((c1(k)*mut(i,j)+c2(k))+(c1(k)*mut(i,j)+c2(k)))
+           mu = 0.5*((c1(k)*(mut(i,j)-mub_p(i,j))+c2(k)+c5(k)*mub_p(i,j))   &
+                    +(c1(k)*(mut(i,j)-mub_p(i,j))+c2(k)+c5(k)*mub_p(i,j)))
            vel = rom(i,k,j)
            cr = vel*dt/dz/mu
            fqzl(i,k,j) = mu*(dz/dt)*flux_upwind(field_old(i,k-1,j), field_old(i,k,j  ), cr)
@@ -7473,7 +7518,8 @@ SUBROUTINE advect_scalar_pd   ( field, field_old, tendency,    &
          DO k=kts+3,ktf-2
          DO i = i_start, i_end
            dz = 2./(rdzw(k)+rdzw(k-1))
-           mu = 0.5*((c1(k)*mut(i,j)+c2(k))+(c1(k)*mut(i,j)+c2(k)))
+           mu = 0.5*((c1(k)*(mut(i,j)-mub_p(i,j))+c2(k)+c5(k)*mub_p(i,j))   &
+                    +(c1(k)*(mut(i,j)-mub_p(i,j))+c2(k)+c5(k)*mub_p(i,j)))
            vel = rom(i,k,j)
            cr = vel*dt/dz/mu
            fqzl(i,k,j) = mu*(dz/dt)*flux_upwind(field_old(i,k-1,j), field_old(i,k,j  ), cr)
@@ -7488,7 +7534,8 @@ SUBROUTINE advect_scalar_pd   ( field, field_old, tendency,    &
 
            k=kts+1
            dz = 2./(rdzw(k)+rdzw(k-1))
-           mu = 0.5*((c1(k)*mut(i,j)+c2(k))+(c1(k)*mut(i,j)+c2(k)))
+           mu = 0.5*((c1(k)*(mut(i,j)-mub_p(i,j))+c2(k)+c5(k)*mub_p(i,j))   &
+                    +(c1(k)*(mut(i,j)-mub_p(i,j))+c2(k)+c5(k)*mub_p(i,j)))
            vel = rom(i,k,j)
            cr = vel*dt/dz/mu
            fqzl(i,k,j) = mu*(dz/dt)*flux_upwind(field_old(i,k-1,j), field_old(i,k,j  ), cr)
@@ -7500,7 +7547,8 @@ SUBROUTINE advect_scalar_pd   ( field, field_old, tendency,    &
 
            k=kts+2
            dz = 2./(rdzw(k)+rdzw(k-1))
-           mu = 0.5*((c1(k)*mut(i,j)+c2(k))+(c1(k)*mut(i,j)+c2(k)))
+           mu = 0.5*((c1(k)*(mut(i,j)-mub_p(i,j))+c2(k)+c5(k)*mub_p(i,j))   &
+                    +(c1(k)*(mut(i,j)-mub_p(i,j))+c2(k)+c5(k)*mub_p(i,j)))
            vel = rom(i,k,j)
            cr = vel*dt/dz/mu
            fqzl(i,k,j) = mu*(dz/dt)*flux_upwind(field_old(i,k-1,j), field_old(i,k,j  ), cr)
@@ -7515,7 +7563,8 @@ SUBROUTINE advect_scalar_pd   ( field, field_old, tendency,    &
 
            k=ktf-1
            dz = 2./(rdzw(k)+rdzw(k-1))
-           mu = 0.5*((c1(k)*mut(i,j)+c2(k))+(c1(k)*mut(i,j)+c2(k)))
+           mu = 0.5*((c1(k)*(mut(i,j)-mub_p(i,j))+c2(k)+c5(k)*mub_p(i,j))   &
+                    +(c1(k)*(mut(i,j)-mub_p(i,j))+c2(k)+c5(k)*mub_p(i,j)))
            vel = rom(i,k,j)
            cr = vel*dt/dz/mu
            fqzl(i,k,j) = mu*(dz/dt)*flux_upwind(field_old(i,k-1,j), field_old(i,k,j  ), cr)
@@ -7530,7 +7579,8 @@ SUBROUTINE advect_scalar_pd   ( field, field_old, tendency,    &
 
            k=ktf
            dz = 2./(rdzw(k)+rdzw(k-1))
-           mu = 0.5*((c1(k)*mut(i,j)+c2(k))+(c1(k)*mut(i,j)+c2(k)))
+           mu = 0.5*((c1(k)*(mut(i,j)-mub_p(i,j))+c2(k)+c5(k)*mub_p(i,j))   &
+                    +(c1(k)*(mut(i,j)-mub_p(i,j))+c2(k)+c5(k)*mub_p(i,j)))
            vel = rom(i,k,j)
            cr = vel*dt/dz/mu
            fqzl(i,k,j) = mu*(dz/dt)*flux_upwind(field_old(i,k-1,j), field_old(i,k,j  ), cr)
@@ -7556,7 +7606,8 @@ SUBROUTINE advect_scalar_pd   ( field, field_old, tendency,    &
          DO i = i_start, i_end
 
            dz = 2./(rdzw(k)+rdzw(k-1))
-           mu = 0.5*((c1(k)*mut(i,j)+c2(k))+(c1(k)*mut(i,j)+c2(k)))
+           mu = 0.5*((c1(k)*(mut(i,j)-mub_p(i,j))+c2(k)+c5(k)*mub_p(i,j))   &
+                    +(c1(k)*(mut(i,j)-mub_p(i,j))+c2(k)+c5(k)*mub_p(i,j)))
            vel = rom(i,k,j)
            cr = vel*dt/dz/mu
            fqzl(i,k,j) = mu*(dz/dt)*flux_upwind(field_old(i,k-1,j), field_old(i,k,j  ), cr)
@@ -7572,7 +7623,8 @@ SUBROUTINE advect_scalar_pd   ( field, field_old, tendency,    &
 
            k=kts+1
            dz = 2./(rdzw(k)+rdzw(k-1))
-           mu = 0.5*((c1(k)*mut(i,j)+c2(k))+(c1(k)*mut(i,j)+c2(k)))
+           mu = 0.5*((c1(k)*(mut(i,j)-mub_p(i,j))+c2(k)+c5(k)*mub_p(i,j))   &
+                    +(c1(k)*(mut(i,j)-mub_p(i,j))+c2(k)+c5(k)*mub_p(i,j)))
            vel = rom(i,k,j)
            cr = vel*dt/dz/mu
            fqzl(i,k,j) = mu*(dz/dt)*flux_upwind(field_old(i,k-1,j), field_old(i,k,j  ), cr)
@@ -7581,7 +7633,8 @@ SUBROUTINE advect_scalar_pd   ( field, field_old, tendency,    &
 
            k=ktf
            dz = 2./(rdzw(k)+rdzw(k-1))
-           mu = 0.5*((c1(k)*mut(i,j)+c2(k))+(c1(k)*mut(i,j)+c2(k)))
+           mu = 0.5*((c1(k)*(mut(i,j)-mub_p(i,j))+c2(k)+c5(k)*mub_p(i,j))   &
+                    +(c1(k)*(mut(i,j)-mub_p(i,j))+c2(k)+c5(k)*mub_p(i,j)))
            vel = rom(i,k,j)
            cr = vel*dt/dz/mu
            fqzl(i,k,j) = mu*(dz/dt)*flux_upwind(field_old(i,k-1,j), field_old(i,k,j  ), cr)
@@ -7608,7 +7661,8 @@ SUBROUTINE advect_scalar_pd   ( field, field_old, tendency,    &
          DO i = i_start, i_end
 
            dz = 2./(rdzw(k)+rdzw(k-1))
-           mu = 0.5*((c1(k)*mut(i,j)+c2(k))+(c1(k)*mut(i,j)+c2(k)))
+           mu = 0.5*((c1(k)*(mut(i,j)-mub_p(i,j))+c2(k)+c5(k)*mub_p(i,j))   &
+                    +(c1(k)*(mut(i,j)-mub_p(i,j))+c2(k)+c5(k)*mub_p(i,j)))
            vel = rom(i,k,j)
            cr = vel*dt/dz/mu
            fqzl(i,k,j) = mu*(dz/dt)*flux_upwind(field_old(i,k-1,j), field_old(i,k,j  ), cr)
@@ -7624,7 +7678,8 @@ SUBROUTINE advect_scalar_pd   ( field, field_old, tendency,    &
 
            k=kts+1
            dz = 2./(rdzw(k)+rdzw(k-1))
-           mu = 0.5*((c1(k)*mut(i,j)+c2(k))+(c1(k)*mut(i,j)+c2(k)))
+           mu = 0.5*((c1(k)*(mut(i,j)-mub_p(i,j))+c2(k)+c5(k)*mub_p(i,j))   &
+                    +(c1(k)*(mut(i,j)-mub_p(i,j))+c2(k)+c5(k)*mub_p(i,j)))
            vel = rom(i,k,j)
            cr = vel*dt/dz/mu
            fqzl(i,k,j) = mu*(dz/dt)*flux_upwind(field_old(i,k-1,j), field_old(i,k,j  ), cr)
@@ -7633,7 +7688,8 @@ SUBROUTINE advect_scalar_pd   ( field, field_old, tendency,    &
 
            k=ktf
            dz = 2./(rdzw(k)+rdzw(k-1))
-           mu = 0.5*((c1(k)*mut(i,j)+c2(k))+(c1(k)*mut(i,j)+c2(k)))
+           mu = 0.5*((c1(k)*(mut(i,j)-mub_p(i,j))+c2(k)+c5(k)*mub_p(i,j))   &
+                    +(c1(k)*(mut(i,j)-mub_p(i,j))+c2(k)+c5(k)*mub_p(i,j)))
            vel = rom(i,k,j)
            cr = vel*dt/dz/mu
            fqzl(i,k,j) = mu*(dz/dt)*flux_upwind(field_old(i,k-1,j), field_old(i,k,j  ), cr)
@@ -7659,7 +7715,8 @@ SUBROUTINE advect_scalar_pd   ( field, field_old, tendency,    &
          DO i = i_start, i_end
 
            dz = 2./(rdzw(k)+rdzw(k-1))
-           mu = 0.5*((c1(k)*mut(i,j)+c2(k))+(c1(k)*mut(i,j)+c2(k)))
+           mu = 0.5*((c1(k)*(mut(i,j)-mub_p(i,j))+c2(k)+c5(k)*mub_p(i,j))   &
+                    +(c1(k)*(mut(i,j)-mub_p(i,j))+c2(k)+c5(k)*mub_p(i,j)))
            vel = rom(i,k,j)
            cr = vel*dt/dz/mu
            fqzl(i,k,j) = mu*(dz/dt)*flux_upwind(field_old(i,k-1,j), field_old(i,k,j  ), cr)
@@ -7730,7 +7787,7 @@ SUBROUTINE advect_scalar_pd   ( field, field_old, tendency,    &
 #endif
    DO i=i_start, i_end
 
-     ph_low(i,k,j) = ((c1(k)*mub(i,j)+c2(k))+(c1(k)*mu_old(i,j)))*field_old(i,k,j) &
+     ph_low(i,k,j) = ((c1(k)*(mub(i,j)-mub_p(i,j))+c2(k)+c5(k)*mub_p(i,j))+(c1(k)*mu_old(i,j)))*field_old(i,k,j) &
                 - dt*( msftx(i,j)*msfty(i,j)*(               &
                        rdx*(fqxl(i+1,k,j)-fqxl(i,k,j)) +     &
                        rdy*(fqyl(i,k,j+1)-fqyl(i,k,j))  )    &
@@ -8572,8 +8629,8 @@ END SUBROUTINE advect_scalar_weno
 
 SUBROUTINE advect_scalar_wenopd ( field, field_old, tendency,    &
                                   ru, rv, rom,                   &
-                                  c1, c2,                        &
-                                  mut, mub, mu_old,              &
+                                  c1, c2, c5,                    &
+                                  mut, mub, mu_old, mub_p,       &
                                   time_step, config_flags,       &
                                   msfux, msfuy, msfvx, msfvy,    &
                                   msftx, msfty,                  &
@@ -8617,7 +8674,7 @@ SUBROUTINE advect_scalar_wenopd ( field, field_old, tendency,    &
                                                                       rv,        &
                                                                       rom
 
-   REAL , DIMENSION( ims:ime , jms:jme ) , INTENT(IN   ) :: mut, mub, mu_old
+   REAL , DIMENSION( ims:ime , jms:jme ) , INTENT(IN   ) :: mut, mub, mu_old, mub_p
    REAL , DIMENSION( ims:ime , kms:kme , jms:jme ) , INTENT(INOUT) :: tendency
 
    REAL , DIMENSION( ims:ime , jms:jme ) ,         INTENT(IN   ) :: msfux,  &
@@ -8631,7 +8688,8 @@ SUBROUTINE advect_scalar_wenopd ( field, field_old, tendency,    &
                                                                   fzp,  &
                                                                   rdzw, &
                                                                   c1,   &
-                                                                  c2
+                                                                  c2,   &
+                                                                  c5
 
    REAL ,                                        INTENT(IN   ) :: rdx,  &
                                                                   rdy,  &
@@ -8796,7 +8854,8 @@ SUBROUTINE advect_scalar_wenopd ( field, field_old, tendency,    &
         DO i = i_start, i_end
 
           dy = 2./(msftx(i,j)+msftx(i,j-1))/rdy  ! ADT eqn 48 d/dy
-          mu = 0.5*((c1(k)*mut(i,j)+c2(k))+(c1(k)*mut(i,j-1)+c2(k)))
+          mu = 0.5*((c1(k)*(mut(i,j  )-mub_p(i,j  ))+c2(k)+c5(k)*mub_p(i,j  ))   &
+                   +(c1(k)*(mut(i,j-1)-mub_p(i,j-1))+c2(k)+c5(k)*mub_p(i,j-1)))
           vel = rv(i,k,j)
           cr = vel*dt/dy/mu
           fqyl(i,k,j) = mu*(dy/dt)*flux_upwind(field_old(i,k,j-1), field_old(i,k,j  ), cr)
@@ -8846,7 +8905,8 @@ SUBROUTINE advect_scalar_wenopd ( field, field_old, tendency,    &
             DO i = i_start, i_end
 
               dy = 2./(msftx(i,j)+msftx(i,j-1))/rdy  ! ADT eqn 48 d/dy
-              mu = 0.5*((c1(k)*mut(i,j)+c2(k))+(c1(k)*mut(i,j-1)+c2(k)))
+              mu = 0.5*((c1(k)*(mut(i,j  )-mub_p(i,j  ))+c2(k)+c5(k)*mub_p(i,j  ))   &
+                       +(c1(k)*(mut(i,j-1)-mub_p(i,j-1))+c2(k)+c5(k)*mub_p(i,j-1)))
               vel = rv(i,k,j)
               cr = vel*dt/dy/mu
               fqyl(i,k,j) = mu*(dy/dt)*flux_upwind(field_old(i,k,j-1), field_old(i,k,j  ), cr)
@@ -8865,7 +8925,8 @@ SUBROUTINE advect_scalar_wenopd ( field, field_old, tendency,    &
             DO i = i_start, i_end
 
               dy = 2./(msftx(i,j)+msftx(i,j-1))/rdy  ! ADT eqn 48 d/dy
-              mu = 0.5*((c1(k)*mut(i,j)+c2(k))+(c1(k)*mut(i,j-1)+c2(k)))
+              mu = 0.5*((c1(k)*(mut(i,j  )-mub_p(i,j  ))+c2(k)+c5(k)*mub_p(i,j  ))   &
+                       +(c1(k)*(mut(i,j-1)-mub_p(i,j-1))+c2(k)+c5(k)*mub_p(i,j-1)))
               vel = rv(i,k,j)
               cr = vel*dt/dy/mu
               fqyl(i,k,j) = mu*(dy/dt)*flux_upwind(field_old(i,k,j-1), field_old(i,k,j  ), cr)
@@ -8883,7 +8944,8 @@ SUBROUTINE advect_scalar_wenopd ( field, field_old, tendency,    &
             DO i = i_start, i_end
 
               dy = 2./(msftx(i,j)+msftx(i,j-1))/rdy  ! ADT eqn 48 d/dy
-              mu = 0.5*((c1(k)*mut(i,j)+c2(k))+(c1(k)*mut(i,j-1)+c2(k)))
+              mu = 0.5*((c1(k)*(mut(i,j  )-mub_p(i,j  ))+c2(k)+c5(k)*mub_p(i,j  ))   &
+                       +(c1(k)*(mut(i,j-1)-mub_p(i,j-1))+c2(k)+c5(k)*mub_p(i,j-1)))
               vel = rv(i,k,j)
               cr = vel*dt/dy/mu
               fqyl(i,k,j) = mu*(dy/dt)*flux_upwind(field_old(i,k,j-1), field_old(i,k,j  ), cr)
@@ -8901,7 +8963,8 @@ SUBROUTINE advect_scalar_wenopd ( field, field_old, tendency,    &
             DO i = i_start, i_end
 
               dy = 2./(msftx(i,j)+msftx(i,j-1))/rdy  ! ADT eqn 48 d/dy
-              mu = 0.5*((c1(k)*mut(i,j)+c2(k))+(c1(k)*mut(i,j-1)+c2(k)))
+              mu = 0.5*((c1(k)*(mut(i,j  )-mub_p(i,j  ))+c2(k)+c5(k)*mub_p(i,j  ))   &
+                       +(c1(k)*(mut(i,j-1)-mub_p(i,j-1))+c2(k)+c5(k)*mub_p(i,j-1)))
               vel = rv(i,k,j)
               cr = vel*dt/dy/mu
               fqyl(i,k,j) = mu*(dy/dt)*flux_upwind(field_old(i,k,j-1), field_old(i,k,j  ), cr)
@@ -8957,7 +9020,8 @@ SUBROUTINE advect_scalar_wenopd ( field, field_old, tendency,    &
         DO i = i_start_f, i_end_f
 
           dx = 2./(msfty(i,j)+msfty(i-1,j))/rdx  ! ADT eqn 48 d/dx
-          mu = 0.5*((c1(k)*mut(i,j)+c2(k))+(c1(k)*mut(i-1,j)+c2(k)))
+          mu = 0.5*((c1(k)*(mut(i  ,j)-mub_p(i  ,j))+c2(k)+c5(k)*mub_p(i  ,j))   &
+                   +(c1(k)*(mut(i-1,j)-mub_p(i-1,j))+c2(k)+c5(k)*mub_p(i-1,j)))
           vel = ru(i,k,j)
           cr = vel*dt/dx/mu
           fqxl(i,k,j) = mu*(dx/dt)*flux_upwind(field_old(i-1,k,j), field_old(i,k,j  ), cr)
@@ -9011,7 +9075,8 @@ SUBROUTINE advect_scalar_wenopd ( field, field_old, tendency,    &
             IF(i == ids+1) THEN ! second order
               DO k=kts,ktf
                 dx = 2./(msfty(i,j)+msfty(i-1,j))/rdx  ! ADT eqn 48 d/dx
-                mu = 0.5*((c1(k)*mut(i,j)+c2(k))+(c1(k)*mut(i-1,j)+c2(k)))
+                mu = 0.5*((c1(k)*(mut(i  ,j)-mub_p(i  ,j))+c2(k)+c5(k)*mub_p(i  ,j))   &
+                         +(c1(k)*(mut(i-1,j)-mub_p(i-1,j))+c2(k)+c5(k)*mub_p(i-1,j)))
                 vel = ru(i,k,j)/mu
                 cr = vel*dt/dx
                 fqxl(i,k,j) = mu*(dx/dt)*flux_upwind(field_old(i-1,k,j), field_old(i,k,j  ), cr)
@@ -9024,7 +9089,8 @@ SUBROUTINE advect_scalar_wenopd ( field, field_old, tendency,    &
             IF(i == ids+2) THEN  ! third order
               DO k=kts,ktf
                 dx = 2./(msfty(i,j)+msfty(i-1,j))/rdx  ! ADT eqn 48 d/dx
-                mu = 0.5*((c1(k)*mut(i,j)+c2(k))+(c1(k)*mut(i-1,j)+c2(k)))
+                mu = 0.5*((c1(k)*(mut(i  ,j)-mub_p(i  ,j))+c2(k)+c5(k)*mub_p(i  ,j))   &
+                         +(c1(k)*(mut(i-1,j)-mub_p(i-1,j))+c2(k)+c5(k)*mub_p(i-1,j)))
                 vel = ru(i,k,j)
                 cr = vel*dt/dx/mu
                 fqxl(i,k,j) = mu*(dx/dt)*flux_upwind(field_old(i-1,k,j), field_old(i,k,j  ), cr)
@@ -9046,7 +9112,8 @@ SUBROUTINE advect_scalar_wenopd ( field, field_old, tendency,    &
             IF( i == ide-1 ) THEN ! second order flux next to the boundary
               DO k=kts,ktf
                 dx = 2./(msfty(i,j)+msfty(i-1,j))/rdx  ! ADT eqn 48 d/dx
-                mu = 0.5*((c1(k)*mut(i,j)+c2(k))+(c1(k)*mut(i-1,j)+c2(k)))
+                mu = 0.5*((c1(k)*(mut(i  ,j)-mub_p(i  ,j))+c2(k)+c5(k)*mub_p(i  ,j))   &
+                         +(c1(k)*(mut(i-1,j)-mub_p(i-1,j))+c2(k)+c5(k)*mub_p(i-1,j)))
                 vel = ru(i,k,j)
                 cr = vel*dt/dx/mu
                 fqxl(i,k,j) = mu*(dx/dt)*flux_upwind(field_old(i-1,k,j), field_old(i,k,j  ), cr)
@@ -9060,7 +9127,8 @@ SUBROUTINE advect_scalar_wenopd ( field, field_old, tendency,    &
             IF( i == ide-2 ) THEN ! third order flux one in from the boundary
               DO k=kts,ktf
                 dx = 2./(msfty(i,j)+msfty(i-1,j))/rdx  ! ADT eqn 48 d/dx
-                mu = 0.5*((c1(k)*mut(i,j)+c2(k))+(c1(k)*mut(i-1,j)+c2(k)))
+                mu = 0.5*((c1(k)*(mut(i  ,j)-mub_p(i  ,j))+c2(k)+c5(k)*mub_p(i  ,j))   &
+                         +(c1(k)*(mut(i-1,j)-mub_p(i-1,j))+c2(k)+c5(k)*mub_p(i-1,j)))
                 vel = ru(i,k,j)
                 cr = vel*dt/dx/mu
                 fqxl(i,k,j) = mu*(dx/dt)*flux_upwind(field_old(i-1,k,j), field_old(i,k,j  ), cr)
@@ -9228,7 +9296,8 @@ SUBROUTINE advect_scalar_wenopd ( field, field_old, tendency,    &
          DO k=kts+3,ktf-2
          DO i = i_start, i_end
            dz = 2./(rdzw(k)+rdzw(k-1))
-           mu = 0.5*((c1(k)*mut(i,j)+c2(k))+(c1(k)*mut(i,j)+c2(k)))
+           mu = 0.5*((c1(k)*(mut(i,j)-mub_p(i,j))+c2(k)+c5(k)*mub_p(i,j))   &
+                    +(c1(k)*(mut(i,j)-mub_p(i,j))+c2(k)+c5(k)*mub_p(i,j)))
            vel = rom(i,k,j)
            cr = vel*dt/dz/mu
            fqzl(i,k,j) = mu*(dz/dt)*flux_upwind(field_old(i,k-1,j), field_old(i,k,j  ), cr)
@@ -9274,7 +9343,8 @@ SUBROUTINE advect_scalar_wenopd ( field, field_old, tendency,    &
 
            k=kts+1
            dz = 2./(rdzw(k)+rdzw(k-1))
-           mu = 0.5*((c1(k)*mut(i,j)+c2(k))+(c1(k)*mut(i,j)+c2(k)))
+           mu = 0.5*((c1(k)*(mut(i,j)-mub_p(i,j))+c2(k)+c5(k)*mub_p(i,j))   &
+                    +(c1(k)*(mut(i,j)-mub_p(i,j))+c2(k)+c5(k)*mub_p(i,j)))
            vel = rom(i,k,j)
            cr = vel*dt/dz/mu
            fqzl(i,k,j) = mu*(dz/dt)*flux_upwind(field_old(i,k-1,j), field_old(i,k,j  ), cr)
@@ -9283,7 +9353,8 @@ SUBROUTINE advect_scalar_wenopd ( field, field_old, tendency,    &
 
            k=kts+2
            dz = 2./(rdzw(k)+rdzw(k-1))
-           mu = 0.5*((c1(k)*mut(i,j)+c2(k))+(c1(k)*mut(i,j)+c2(k)))
+           mu = 0.5*((c1(k)*(mut(i,j)-mub_p(i,j))+c2(k)+c5(k)*mub_p(i,j))   &
+                    +(c1(k)*(mut(i,j)-mub_p(i,j))+c2(k)+c5(k)*mub_p(i,j)))
            vel = rom(i,k,j)
            cr = vel*dt/dz/mu
            fqzl(i,k,j) = mu*(dz/dt)*flux_upwind(field_old(i,k-1,j), field_old(i,k,j  ), cr)
@@ -9295,7 +9366,8 @@ SUBROUTINE advect_scalar_wenopd ( field, field_old, tendency,    &
 
            k=ktf-1
            dz = 2./(rdzw(k)+rdzw(k-1))
-           mu = 0.5*((c1(k)*mut(i,j)+c2(k))+(c1(k)*mut(i,j)+c2(k)))
+           mu = 0.5*((c1(k)*(mut(i,j)-mub_p(i,j))+c2(k)+c5(k)*mub_p(i,j))   &
+                    +(c1(k)*(mut(i,j)-mub_p(i,j))+c2(k)+c5(k)*mub_p(i,j)))
            vel = rom(i,k,j)
            cr = vel*dt/dz/mu
            fqzl(i,k,j) = mu*(dz/dt)*flux_upwind(field_old(i,k-1,j), field_old(i,k,j  ), cr)
@@ -9307,7 +9379,8 @@ SUBROUTINE advect_scalar_wenopd ( field, field_old, tendency,    &
 
            k=ktf
            dz = 2./(rdzw(k)+rdzw(k-1))
-           mu = 0.5*((c1(k)*mut(i,j)+c2(k))+(c1(k)*mut(i,j)+c2(k)))
+           mu = 0.5*((c1(k)*(mut(i,j)-mub_p(i,j))+c2(k)+c5(k)*mub_p(i,j))   &
+                    +(c1(k)*(mut(i,j)-mub_p(i,j))+c2(k)+c5(k)*mub_p(i,j)))
            vel = rom(i,k,j)
            cr = vel*dt/dz/mu
            fqzl(i,k,j) = mu*(dz/dt)*flux_upwind(field_old(i,k-1,j), field_old(i,k,j  ), cr)
@@ -9378,7 +9451,7 @@ SUBROUTINE advect_scalar_wenopd ( field, field_old, tendency,    &
 #endif
    DO i=i_start, i_end
 
-     ph_low(i,k,j) = ((c1(k)*mub(i,j)+c2(k))+(c1(k)*mu_old(i,j)))*field_old(i,k,j)        &
+     ph_low(i,k,j) = ((c1(k)*(mub(i,j)-mub_p(i,j))+c2(k)+c5(k)*mub_p(i,j))+(c1(k)*mu_old(i,j)))*field_old(i,k,j)        &
                 - dt*( msftx(i,j)*msfty(i,j)*(               &
                        rdx*(fqxl(i+1,k,j)-fqxl(i,k,j)) +     &
                        rdy*(fqyl(i,k,j+1)-fqyl(i,k,j))  )    &
@@ -9495,8 +9568,8 @@ END SUBROUTINE advect_scalar_wenopd
 SUBROUTINE advect_scalar_mono   ( field, field_old, tendency,    &
                                   h_tendency, z_tendency,        &
                                   ru, rv, rom, romI,             &
-                                  c1, c2,                        &
-                                  mut, mub, mu_old,              &
+                                  c1, c2, c5,                    &
+                                  mut, mub, mu_old, mub_p,       &
                                   config_flags,                  &
                                   tenddec,                       &
                                   msfux, msfuy, msfvx, msfvy,    &
@@ -9535,7 +9608,7 @@ SUBROUTINE advect_scalar_mono   ( field, field_old, tendency,    &
                                                                       romI,      &
                                                                       rom
 
-   REAL , DIMENSION( ims:ime , jms:jme ) , INTENT(IN   ) :: mut, mub, mu_old
+   REAL , DIMENSION( ims:ime , jms:jme ) , INTENT(IN   ) :: mut, mub_p, mub, mu_old
    REAL , DIMENSION( ims:ime , kms:kme , jms:jme ) , INTENT(INOUT) :: tendency
    REAL , DIMENSION( ims:ime , kms:kme , jms:jme ) , INTENT(  OUT) :: h_tendency, z_tendency
 
@@ -9550,7 +9623,8 @@ SUBROUTINE advect_scalar_mono   ( field, field_old, tendency,    &
                                                                   fzp,  &
                                                                   rdzw, &
                                                                   c1,   &
-                                                                  c2
+                                                                  c2,   &
+                                                                  c5
 
    REAL ,                                        INTENT(IN   ) :: rdx,  &
                                                                   rdy,  &
@@ -10371,11 +10445,11 @@ SUBROUTINE advect_scalar_mono   ( field, field_old, tendency,    &
 ! low-order and high-order fluxes because the VV field is partioned.
 ! ----------------------------------------------------------------------------------------------
 
-     ieva_corr = (c1(k)*mut(i,j)+c2(k))+dt*msfty(i,j)*rdzw(k)*(romI(i,k+1,j)-romI(i,k,j))
+     ieva_corr = (c1(k)*(mut(i,j)-mub_p(i,j))+c2(k)+c5(k)*mub_p(i,j))+dt*msfty(i,j)*rdzw(k)*(romI(i,k+1,j)-romI(i,k,j))
 
 ! ----------------------------------------------------------------------------------------------
 
-     ph_upwind = ((c1(k)*mub(i,j)+c2(k))+(c1(k)*mu_old(i,j)))*field_old(i,k,j)        &
+     ph_upwind = ((c1(k)*(mub(i,j)-mub_p(i,j))+c2(k)+c5(k)*mub_p(i,j))+(c1(k)*mu_old(i,j)))*field_old(i,k,j)        &
                    - dt*( msftx(i,j)*msfty(i,j)*(               &
                           rdx*(fqxl(i+1,k,j)-fqxl(i,k,j)) +     &
                           rdy*(fqyl(i,k,j+1)-fqyl(i,k,j))  )    &
@@ -10592,7 +10666,7 @@ PROGRAM feeder
                                            msfty
    REAL , DIMENSION( : ), ALLOCATABLE :: fzm, &
                                          fzp, &
-                                         c1, c2, &
+                                         c1, c2, c5, &
                                          rdzw, znw,dnw, rdnw, dn, rdn
    REAL :: rdx, &
            rdy, &
@@ -10645,6 +10719,7 @@ PROGRAM feeder
    ALLOCATE (rdn ( kms:kme ) )
    ALLOCATE ( c1 ( kms:kme ) )
    ALLOCATE ( c2 ( kms:kme ) )
+   ALLOCATE ( c5 ( kms:kme ) )
    PRINT *,'CALL init'
    CALL init ( config_flags)
    CALL tophat ( field , MAX_SCALARS ,&
@@ -10691,6 +10766,7 @@ PROGRAM feeder
    DO k = kts,kte
       c1(k) = 1. ! This is d(B)/d(eta), so assuming no hyb coord
       c2(k) = 0. ! This (1 - c1)*(p00 - ptop)
+      c5(k) = 0.
    ENDDO
 
    time_step = 5
@@ -10761,8 +10837,8 @@ PROGRAM feeder
                                     tendency(ims,kms,jms),            &
                                     h_tendency(ims,kms,jms),          &
                                     z_tendency(ims,kms,jms),          &
-                                    ru, rv, rom, c1, c2,              &
-                                    mut, mub, mu_old,                 &
+                                    ru, rv, rom, c1, c2, c5,          &
+                                    mut, mub, mu_old, mub_p,          &
                                     time_step, config_flags, tenddec, &
                                     msfux, msfuy, msfvx, msfvy,       &
                                     msftx, msfty, fzm, fzp,           &
@@ -10777,8 +10853,8 @@ PROGRAM feeder
                                       h_tendency(ims,kms,jms),      &
                                       z_tendency(ims,kms,jms),      &
                                       ru, rv, rom, romI,            &
-                                      c1, c2,                       & 
-                                      mut, mub, mu_old,             &
+                                      c1, c2, c5,                   &
+                                      mut, mub, mu_old, mub_p,      &
                                       config_flags, tenddec,        &
                                       msfux, msfuy, msfvx, msfvy,   &
                                       msftx, msfty, fzm, fzp,       &
@@ -10805,8 +10881,8 @@ PROGRAM feeder
                                         field_old(ims,kms,jms,im),     &
                                         tendency(ims,kms,jms),         &
                                         ru, rv, rom,                   &
-                                        c1, c2,                        & 
-                                        mut, mub, mu_old,              &
+                                        c1, c2, c5,                    &
+                                        mut, mub, mu_old, mub_p,       &
                                         time_step, config_flags,       &
                                         msfux, msfuy, msfvx, msfvy,    &
                                         msftx, msfty,                  &
@@ -10875,8 +10951,8 @@ END PROGRAM feeder
 
 SUBROUTINE advect_weno_u ( u, u_old, tendency,            &
                         ru, rv, rom,                   &
-                        c1, c2,                        &
-                        mut, time_step, config_flags,  &
+                        c1, c2, c5,                    &
+                        mut, mub_p, time_step, config_flags,  &
                         msfux, msfuy, msfvx, msfvy,    &
                         msftx, msfty,                  &
                         fzm, fzp,                      &
@@ -10907,7 +10983,7 @@ SUBROUTINE advect_weno_u ( u, u_old, tendency,            &
                                                                       rv,    &
                                                                       rom
 
-   REAL , DIMENSION( ims:ime , jms:jme ) , INTENT(IN   ) :: mut
+   REAL , DIMENSION( ims:ime , jms:jme ) , INTENT(IN   ) :: mut, mub_p
    REAL , DIMENSION( ims:ime , kms:kme , jms:jme ) , INTENT(INOUT) :: tendency
 
    REAL , DIMENSION( ims:ime , jms:jme ) ,         INTENT(IN   ) :: msfux,  &
@@ -10921,7 +10997,8 @@ SUBROUTINE advect_weno_u ( u, u_old, tendency,            &
                                                                   fzp,  &
                                                                   rdzw, &
                                                                   c1,   &
-                                                                  c2
+                                                                  c2,   &
+                                                                  c5
 
    REAL ,                                        INTENT(IN   ) :: rdx,  &
                                                                   rdy
@@ -11333,7 +11410,7 @@ SUBROUTINE advect_weno_u ( u, u_old, tendency,            &
 
         DO j = j_start, j_end
         DO k = kts, ktf
-          ub = MIN(ru(its,k,j)-cb*(c1(k)*mut(its,j)+c2(k)), 0.)
+          ub = MIN(ru(its,k,j)-cb*(c1(k)*(mut(its,j)-mub_p(its,j))+c2(k)+c5(k)*mub_p(its,j)), 0.)
           tendency(its,k,j) = tendency(its,k,j)                    &
                       - rdx*ub*(u_old(its+1,k,j) - u_old(its,k,j))
         ENDDO
@@ -11348,7 +11425,7 @@ SUBROUTINE advect_weno_u ( u, u_old, tendency,            &
 
         DO j = j_start, j_end
         DO k = kts, ktf
-          ub = MAX(ru(ite,k,j)+cb*(c1(k)*mut(ite-1,j)+c2(k)), 0.)
+          ub = MAX(ru(ite,k,j)+cb*(c1(k)*(mut(ite-1,j)-mub_p(ite-1,j))+c2(k)+c5(k)*mub_p(ite-1,j)), 0.)
           tendency(ite,k,j) = tendency(ite,k,j)                    &
                       - rdx*ub*(u_old(ite,k,j) - u_old(ite-1,k,j))
         ENDDO
@@ -11522,8 +11599,8 @@ END SUBROUTINE advect_weno_u
 
 SUBROUTINE advect_weno_v   ( v, v_old, tendency,            &
                         ru, rv, rom,                   &
-                        c1, c2,                        &
-                        mut, time_step, config_flags,  &
+                        c1, c2, c5,                    &
+                        mut, mub_p, time_step, config_flags,  &
                         msfux, msfuy, msfvx, msfvy,    &
                         msftx, msfty,                  &
                         fzm, fzp,                      &
@@ -11554,7 +11631,7 @@ SUBROUTINE advect_weno_v   ( v, v_old, tendency,            &
                                                                       rv,    &
                                                                       rom
 
-   REAL , DIMENSION( ims:ime , jms:jme ) , INTENT(IN   ) :: mut
+   REAL , DIMENSION( ims:ime , jms:jme ) , INTENT(IN   ) :: mut, mub_p
    REAL , DIMENSION( ims:ime , kms:kme , jms:jme ) , INTENT(INOUT) :: tendency
 
    REAL , DIMENSION( ims:ime , jms:jme ) ,         INTENT(IN   ) :: msfux,  &
@@ -11568,7 +11645,8 @@ SUBROUTINE advect_weno_v   ( v, v_old, tendency,            &
                                                                   fzp,  &
                                                                   rdzw, &
                                                                   c1,   &
-                                                                  c2
+                                                                  c2,   &
+                                                                  c5
 
    REAL ,                                        INTENT(IN   ) :: rdx,  &
                                                                   rdy
@@ -12013,7 +12091,7 @@ SUBROUTINE advect_weno_v   ( v, v_old, tendency,            &
 
         DO i = i_start, i_end
         DO k = kts, ktf
-          vb = MIN(rv(i,k,jts)-cb*(c1(k)*mut(i,jts)+c2(k)), 0.)
+          vb = MIN(rv(i,k,jts)-cb*(c1(k)*(mut(i,jts)-mub_p(i,jts))+c2(k)+c5(k)*mub_p(i,jts)), 0.)
           tendency(i,k,jts) = tendency(i,k,jts)                    &
                       - rdy*vb*(v_old(i,k,jts+1) - v_old(i,k,jts))
         ENDDO
@@ -12028,7 +12106,7 @@ SUBROUTINE advect_weno_v   ( v, v_old, tendency,            &
 
         DO i = i_start, i_end
         DO k = kts, ktf
-          vb = MAX(rv(i,k,jte)+cb*(c1(k)*mut(i,jte-1)+c2(k)), 0.)
+          vb = MAX(rv(i,k,jte)+cb*(c1(k)*(mut(i,jte-1)-mub_p(i,jte-1))+c2(k)+c5(k)*mub_p(i,jte-1)), 0.)
           tendency(i,k,jte) = tendency(i,k,jte)                    &
                       - rdy*vb*(v_old(i,k,jte) - v_old(i,k,jte-1))
         ENDDO

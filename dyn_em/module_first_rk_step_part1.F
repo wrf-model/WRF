@@ -216,8 +216,8 @@ BENCH_END(init_zero_tend_tim)
 
         CALL wrf_debug ( 200 , ' call phy_prep' )
         CALL phy_prep ( config_flags,                                    &
-                        grid%mut, grid%muu, grid%muv,                    &
-                        grid%c1h, grid%c2h, grid%c1f, grid%c2f,          &
+                        grid%mut, grid%muu, grid%muv, grid%mub_p,        &
+                        grid%c1h, grid%c2h, grid%c1f, grid%c2f, grid%c5h,&
                         grid%u_2, grid%v_2, grid%p, grid%pb, grid%alt,   &
                         grid%ph_2, grid%phb, grid%t_2, moist, num_moist, &
                         grid%rho,th_phy, grid%th_phy_m_t0,               &

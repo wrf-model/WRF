@@ -85,7 +85,7 @@
 
    INTEGER     :: i_m
 
-   REAL        :: p_top_test, p00, t00, a, tiso, p_surf, pd_surf, temp, tiso_tmp
+   REAL        :: p_top_test, p00, t00, a, tiso, p_surf, pd_surf, temp, tiso_tmp, p_surf_smth
    REAL        :: p_strat, a_strat
 #if (WRF_CHEM == 1)
    REAL        RGASUNIV ! universal gas constant [ J/mol-K ]
@@ -624,8 +624,9 @@
             !  p_strat (pressure at top of isothermal layer), A_strat (lapse rate in
             !  stratosphere above isothermal layer)
             p_surf = p00 * EXP ( -t00/a + ( (t00/a)**2 - 2.*g*grid%ht(i,j)/a/r_d ) **0.5 )
+            p_surf_smth = p00 * EXP ( -t00/a + ( (t00/a)**2 - 2.*g*grid%ht_smth(i,j)/a/r_d ) **0.5 )
             DO k = 1, kte-1
-               grid%pb(i,k,j) = grid%c3h(k)*(p_surf - grid%p_top) + grid%c4h(k) + grid%p_top
+               grid%pb(i,k,j) = grid%c3h(k)*(p_surf_smth-grid%p_top) + grid%c4h(k) + grid%c6h(k)*(p_surf-p_surf_smth) + grid%p_top
                temp = MAX ( tiso, t00 + A*LOG(grid%pb(i,k,j)/p00) )
                IF ( grid%pb(i,k,j) .LT. p_strat ) THEN
                   temp = tiso + A_strat * LOG ( grid%pb(i,k,j)/p_strat )
@@ -635,6 +636,17 @@
             END DO
             !  Base state mu is defined as base state surface pressure minus grid%p_top
             grid%MUB(i,j) = p_surf - grid%p_top
+
+            ! Initialize mub_b and mub_p based on hybrid_opt
+            IF ( config_flags%hybrid_opt == 2 ) THEN
+               ! For hybrid_opt=2: mub_b = mub, mub_p = 0 (backward compatibility)
+               grid%MUB_b(i,j) = grid%MUB(i,j)
+               grid%MUB_p(i,j) = 0.0
+            ELSE IF ( config_flags%hybrid_opt == 4 ) THEN
+               ! For hybrid_opt=4: decompose mub into smooth and perturbation components
+               grid%MUB_b(i,j) = p_surf_smth - grid%p_top
+               grid%MUB_p(i,j) = grid%MUB(i,j) - grid%MUB_b(i,j)
+            END IF
             !  Integrate base geopotential, starting at terrain elevation.  This assures that
             !  the base state is in exact hydrostatic balance with respect to the model equations.
             !  This field is on full levels.
@@ -642,13 +654,13 @@
             IF ( config_flags%hypsometric_opt .EQ. 1 ) THEN
                DO kk  = 2,kte
                   k = kk - 1
-                  grid%phb(i,kk,j) = grid%phb(i,kk-1,j) - grid%dnw(kk-1)*(grid%c1h(k)*grid%mub(i,j)+grid%c2h(k))*grid%alb(i,kk-1,j)
+                  grid%phb(i,kk,j) = grid%phb(i,kk-1,j) - grid%dnw(kk-1)*(grid%c1h(k)*grid%mub_b(i,j)+grid%c2h(k)+grid%c5h(k)*grid%mub_p(i,j))*grid%alb(i,kk-1,j)
                END DO
             ELSE IF ( config_flags%hypsometric_opt .EQ. 2 ) THEN
                DO k  = 2,kte
-                  pfu = grid%c3f(k  )*grid%MUB(i,j) + grid%c4f(k  ) + grid%p_top
-                  pfd = grid%c3f(k-1)*grid%MUB(i,j) + grid%c4f(k-1) + grid%p_top
-                  phm = grid%c3h(k-1)*grid%MUB(i,j) + grid%c4h(k-1) + grid%p_top
+                  pfu = grid%c3f(k  )*grid%MUB_b(i,j) + grid%c4f(k  ) + grid%c6f(k  )*grid%MUB_p(i,j) + grid%p_top
+                  pfd = grid%c3f(k-1)*grid%MUB_b(i,j) + grid%c4f(k-1) + grid%c6f(k-1)*grid%MUB_p(i,j) + grid%p_top
+                  phm = grid%c3h(k-1)*grid%MUB_b(i,j) + grid%c4h(k-1) + grid%c6h(k-1)*grid%MUB_p(i,j) + grid%p_top
                   grid%phb(i,k,j) = grid%phb(i,k-1,j) + grid%alb(i,k-1,j)*phm*LOG(pfd/pfu)
                END DO
             END IF
@@ -691,7 +703,7 @@
      DO k = kts,kte-1
      DO i = its, min(ite,ide-1)
        IF ( grid%imask_nostag(i,j) .EQ. 1 ) THEN
-         grid%pb(i,k,j) = grid%c3h(k  )*grid%MUB(i,j) + grid%c4h(k  ) + grid%p_top
+         grid%pb(i,k,j) = grid%c3h(k  )*grid%MUB_b(i,j) + grid%c4h(k  ) + grid%c6h(k  )*grid%MUB_p(i,j) + grid%p_top
          grid%alb(i,k,j) = (r_d/p1000mb)*(grid%t_init(i,k,j)+t0)*(grid%pb(i,k,j)/p1000mb)**cvpm
        ENDIF
      ENDDO
@@ -703,7 +715,7 @@
         DO k = kts,kte-1
         DO i = its, min(ite,ide-1)
           IF ( grid%imask_nostag(i,j) .EQ. 1 ) THEN
-            grid%pb(i,k,j) = grid%c3h(k  )*grid%MUB(i,j) + grid%c4h(k  ) + grid%p_top
+            grid%pb(i,k,j) = grid%c3h(k  )*grid%MUB_b(i,j) + grid%c4h(k  ) + grid%c6h(k  )*grid%MUB_p(i,j) + grid%p_top
             temp = MAX ( tiso, t00 + A*LOG(grid%pb(i,k,j)/p00) )
             IF ( grid%pb(i,k,j) .LT. p_strat ) THEN
                temp = tiso + A_strat * LOG ( grid%pb(i,k,j)/p_strat )
@@ -725,13 +737,13 @@
         IF ( config_flags%hypsometric_opt .EQ. 1 ) THEN
            DO kk  = 2,kte
               k = kk - 1
-              grid%phb(i,kk,j) = grid%phb(i,kk-1,j) - grid%dnw(kk-1)*(grid%c1h(k)*grid%mub(i,j)+grid%c2h(k))*grid%alb(i,kk-1,j)
+              grid%phb(i,kk,j) = grid%phb(i,kk-1,j) - grid%dnw(kk-1)*(grid%c1h(k)*grid%mub_b(i,j)+grid%c2h(k)+grid%c5h(k)*grid%mub_p(i,j))*grid%alb(i,kk-1,j)
            END DO
         ELSE IF ( config_flags%hypsometric_opt .EQ. 2 ) THEN
            DO k  = 2,kte
-              pfu = grid%c3f(k  )*grid%MUB(i,j) + grid%c4f(k  ) + grid%p_top
-              pfd = grid%c3f(k-1)*grid%MUB(i,j) + grid%c4f(k-1) + grid%p_top
-              phm = grid%c3h(k-1)*grid%MUB(i,j) + grid%c4h(k-1) + grid%p_top
+              pfu = grid%c3f(k  )*grid%MUB_b(i,j) + grid%c4f(k  ) + grid%c6f(k  )*grid%MUB_p(i,j) + grid%p_top
+              pfd = grid%c3f(k-1)*grid%MUB_b(i,j) + grid%c4f(k-1) + grid%c6f(k-1)*grid%MUB_p(i,j) + grid%p_top
+              phm = grid%c3h(k-1)*grid%MUB_b(i,j) + grid%c4h(k-1) + grid%c6h(k-1)*grid%MUB_p(i,j) + grid%p_top
               grid%phb(i,k,j) = grid%phb(i,k-1,j) + grid%alb(i,k-1,j)*phm*LOG(pfd/pfu)
             END DO
           ENDIF
@@ -744,8 +756,8 @@
            DO k = kts,kte-1
            DO i = its, min(ite,ide-1)
              IF ( grid%imask_nostag(i,j) .EQ. 1 ) THEN
-               grid%pb(i,k,j) = grid%c3h(k  )*grid%MUB(i,j) + grid%c4h(k  ) + grid%p_top
-               grid%alb(i,k,j) = -grid%rdnw(k)*(grid%phb(i,k+1,j)-grid%phb(i,k,j))/(grid%c1h(k)*grid%mub(i,j)+grid%c2h(k))
+               grid%pb(i,k,j) = grid%c3h(k  )*grid%MUB_b(i,j) + grid%c4h(k  ) + grid%c6h(k  )*grid%MUB_p(i,j) + grid%p_top
+               grid%alb(i,k,j) = -grid%rdnw(k)*(grid%phb(i,k+1,j)-grid%phb(i,k,j))/(grid%c1h(k)*grid%mub_b(i,j)+grid%c2h(k)+grid%c5h(k)*grid%mub_p(i,j))
                grid%t_init(i,k,j) = grid%alb(i,k,j)*(p1000mb/r_d)/((grid%pb(i,k,j)/p1000mb)**cvpm) - t0
              ENDIF
            ENDDO
@@ -756,7 +768,7 @@
            DO k = kts,kte-1
            DO i = its, min(ite,ide-1)
              IF ( grid%imask_nostag(i,j) .EQ. 1 ) THEN
-               grid%pb(i,k,j) = grid%c3h(k  )*grid%MUB(i,j) + grid%c4h(k  ) + grid%p_top
+               grid%pb(i,k,j) = grid%c3h(k  )*grid%MUB_b(i,j) + grid%c4h(k  ) + grid%c6h(k  )*grid%MUB_p(i,j) + grid%p_top
                grid%alb(i,k,j) = (r_d/p1000mb)*(grid%t_init(i,k,j)+t0)*(grid%pb(i,k,j)/p1000mb)**cvpm
              ENDIF
            ENDDO
@@ -770,7 +782,7 @@
             grid%phb(i,1,j) = grid%ht(i,j) * g
             DO kk  = 2,kte
               k = kk - 1
-              grid%phb(i,kk,j) = grid%phb(i,kk-1,j) - grid%dnw(kk-1)*(grid%c1h(k)*grid%mub(i,j)+grid%c2h(k))*grid%alb(i,kk-1,j)
+              grid%phb(i,kk,j) = grid%phb(i,kk-1,j) - grid%dnw(kk-1)*(grid%c1h(k)*grid%mub_b(i,j)+grid%c2h(k)+grid%c5h(k)*grid%mub_p(i,j))*grid%alb(i,kk-1,j)
             END DO
            ENDDO
            ENDDO
@@ -813,7 +825,7 @@
        DO j=jts,min(jte,jde-1)
        DO k=kts,kte-1
        DO i=its,min(ite,ide-1)
-          grid%al(i,k,j)=-1./((grid%c1h(k)*grid%mub(i,j)+grid%c2h(k))+(grid%c1h(k)*grid%mu_1(i,j)))*(grid%alb(i,k,j)*(grid%c1h(k)*grid%mu_1(i,j))  &
+          grid%al(i,k,j)=-1./((grid%c1h(k)*grid%mub_b(i,j)+grid%c2h(k)+grid%c5h(k)*grid%mub_p(i,j))+(grid%c1h(k)*grid%mu_1(i,j)))*(grid%alb(i,k,j)*(grid%c1h(k)*grid%mu_1(i,j))  &
                      +grid%rdnw(k)*(grid%ph_1(i,k+1,j)-grid%ph_1(i,k,j)))
        ENDDO
        ENDDO
@@ -822,9 +834,9 @@
        DO j=jts,min(jte,jde-1)
        DO k=kts,kte-1
        DO i=its,min(ite,ide-1)
-          pfu = grid%c3f(k+1)*(grid%MUB(i,j)+grid%MU_1(i,j)) + grid%c4f(k+1) + grid%p_top
-          pfd = grid%c3f(k  )*(grid%MUB(i,j)+grid%MU_1(i,j)) + grid%c4f(k  ) + grid%p_top
-          phm = grid%c3h(k  )*(grid%MUB(i,j)+grid%MU_1(i,j)) + grid%c4h(k  ) + grid%p_top
+          pfu = grid%c3f(k+1)*(grid%MUB_b(i,j)+grid%MU_1(i,j)) + grid%c4f(k+1) + grid%c6f(k+1)*grid%MUB_p(i,j) + grid%p_top
+          pfd = grid%c3f(k  )*(grid%MUB_b(i,j)+grid%MU_1(i,j)) + grid%c4f(k  ) + grid%c6f(k  )*grid%MUB_p(i,j) + grid%p_top
+          phm = grid%c3h(k  )*(grid%MUB_b(i,j)+grid%MU_1(i,j)) + grid%c4h(k  ) + grid%c6h(k  )*grid%MUB_p(i,j) + grid%p_top
           grid%al(i,k,j) = (grid%ph_1(i,k+1,j)-grid%ph_1(i,k,j)+grid%phb(i,k+1,j)-grid%phb(i,k,j)) &
                             /phm/LOG(pfd/pfu)-grid%alb(i,k,j)
        ENDDO
@@ -865,7 +877,8 @@
        DO j=jts,min(jte,jde-1)
           DO i=its,min(ite,ide-1)
              p_surf = p00 * EXP ( -t00/a + ( (t00/a)**2 - 2.*g*grid%ht(i,j)/a/r_d ) **0.5 )
-             grid%p_hyd_w(i,1,j) = grid%p(i,1,j) + grid%c3f(1)*(p_surf - grid%p_top) + grid%c4f(1) + grid%p_top
+             p_surf_smth = p00 * EXP ( -t00/a + ( (t00/a)**2 - 2.*g*grid%ht_smth(i,j)/a/r_d ) **0.5 )
+             grid%p_hyd_w(i,1,j) = grid%p(i,1,j) + grid%c3f(1)*(p_surf_smth - grid%p_top) + grid%c4f(1) + grid%c6f(1)*(p_surf-p_surf_smth) + grid%p_top
              DO k=kts+1,kte
                 grid%p_hyd_w(i,k,j) = ( 2.*(grid%p(i,k-1,j)+grid%pb(i,k-1,j)) - grid%p_hyd_w(i,k-1,j) )
              ENDDO
@@ -2541,7 +2554,7 @@ endif
                qvf2 = 1./(1.+qtot)
                qvf1 = qtot*qvf2
 
-               grid%p(i,kk,j) = - 0.5*((grid%c1f(k)*grid%Mu_2(i,j))+qvf1*(grid%c1f(k)*grid%Mub(i,j)+grid%c2f(k)))/grid%rdnw(kk)/qvf2
+               grid%p(i,kk,j) = - 0.5*((grid%c1f(k)*grid%Mu_2(i,j))+qvf1*(grid%c1f(k)*grid%Mub_b(i,j)+grid%c2f(k)+grid%c5f(k)*grid%mub_p(i,j)))/grid%rdnw(kk)/qvf2
                IF ( grid%use_theta_m == 0) THEN
                   qvf = 1.+rvovrd*moist(i,kk,j,P_QV)
                ELSE
@@ -2566,7 +2579,7 @@ endif
                qvf2 = 1./(1.+qtot)
                qvf1 = qtot*qvf2
                grid%p(i,kk,j) = grid%p(i,kk+1,j) - ((grid%c1f(k)*grid%Mu_2(i,j)) +       &
-                               qvf1*(grid%c1f(k)*grid%Mub(i,j)+grid%c2f(k)))/qvf2/grid%rdn(kk+1)
+                               qvf1*(grid%c1f(k)*grid%Mub_b(i,j)+grid%c2f(k)+grid%c5f(k)*grid%mub_p(i,j)))/qvf2/grid%rdn(kk+1)
                IF ( grid%use_theta_m == 0) THEN
                   qvf = 1. + rvovrd*moist(i,kk,j,P_QV)
                ELSE
@@ -2587,7 +2600,7 @@ endif
                   DO kk  = 2,kte
                      k = kk - 1
                      grid%ph_2(i,kk,j) = grid%ph_2(i,kk-1,j) - &
-                                   grid%dnw(kk-1) * ( ((grid%c1h(k)*grid%mub(i,j)+grid%c2h(k))+(grid%c1h(k)*grid%mu_2(i,j)))*grid%al(i,kk-1,j) &
+                                   grid%dnw(kk-1) * ( ((grid%c1h(k)*grid%mub_b(i,j)+grid%c2h(k)+grid%c5h(k)*grid%mub_p(i,j))+(grid%c1h(k)*grid%mu_2(i,j)))*grid%al(i,kk-1,j) &
                                  + (grid%c1h(k)*grid%mu_2(i,j))*grid%alb(i,kk-1,j) )
                      grid%ph0(i,kk,j) = grid%ph_2(i,kk,j) + grid%phb(i,kk,j)
                   END DO
@@ -2600,9 +2613,9 @@ endif
 
                   grid%ph_2(i,1,j) = grid%phb(i,1,j)
                   DO k = 2,kte
-                     pfu = grid%c3f(k  )*(grid%MUB(i,j)+grid%MU_2(i,j)) + grid%c4f(k  ) + grid%p_top
-                     pfd = grid%c3f(k-1)*(grid%MUB(i,j)+grid%MU_2(i,j)) + grid%c4f(k-1) + grid%p_top
-                     phm = grid%c3h(k-1)*(grid%MUB(i,j)+grid%MU_2(i,j)) + grid%c4h(k-1) + grid%p_top
+                     pfu = grid%c3f(k  )*(grid%MUB_b(i,j)+grid%MU_2(i,j)) + grid%c4f(k  ) + grid%c6f(k  )*grid%MUB_p(i,j) + grid%p_top
+                     pfd = grid%c3f(k-1)*(grid%MUB_b(i,j)+grid%MU_2(i,j)) + grid%c4f(k-1) + grid%c6f(k-1)*grid%MUB_p(i,j) + grid%p_top
+                     phm = grid%c3h(k-1)*(grid%MUB_b(i,j)+grid%MU_2(i,j)) + grid%c4h(k-1) + grid%c6h(k-1)*grid%MUB_p(i,j) + grid%p_top
                      grid%ph_2(i,k,j) = grid%ph_2(i,k-1,j) + grid%alt(i,k-1,j)*phm*LOG(pfd/pfu)
                   END DO
                   DO k = 1,kte
@@ -2618,7 +2631,7 @@ endif
                qvf1 = 0.5*(moist(i,kk,j,P_QV)+moist(i,kk,j,P_QV))
                qvf2 = 1./(1.+qvf1)
                qvf1 = qvf1*qvf2
-               grid%p(i,kk,j) = - 0.5*((grid%c1f(k)*grid%Mu_2(i,j))+qvf1*(grid%c1f(k)*grid%Mub(i,j)+grid%c2f(k)))/grid%rdnw(kk)/qvf2
+               grid%p(i,kk,j) = - 0.5*((grid%c1f(k)*grid%Mu_2(i,j))+qvf1*(grid%c1f(k)*grid%Mub_b(i,j)+grid%c2f(k)+grid%c5f(k)*grid%mub_p(i,j)))/grid%rdnw(kk)/qvf2
                IF ( grid%use_theta_m == 0) THEN
                   qvf = 1. + rvovrd*moist(i,kk,j,P_QV)
                ELSE
@@ -2635,7 +2648,7 @@ endif
                qvf1 = 0.5*(moist(i,kk,j,P_QV)+moist(i,kk+1,j,P_QV))
                qvf2 = 1./(1.+qvf1)
                qvf1 = qvf1*qvf2
-               grid%p(i,kk,j) = grid%p(i,kk+1,j) - ((grid%c1f(k)*grid%Mu_2(i,j)) + qvf1*(grid%c1f(k)*grid%Mub(i,j)+grid%c2f(k)))/qvf2/grid%rdn(kk+1)
+               grid%p(i,kk,j) = grid%p(i,kk+1,j) - ((grid%c1f(k)*grid%Mu_2(i,j)) + qvf1*(grid%c1f(k)*grid%Mub_b(i,j)+grid%c2f(k)+grid%c5f(k)*grid%mub_p(i,j)))/qvf2/grid%rdn(kk+1)
                IF ( grid%use_theta_m == 0) THEN
                   qvf = 1. + rvovrd*moist(i,kk,j,P_QV)
                ELSE
@@ -2651,7 +2664,7 @@ endif
             IF (grid%hypsometric_opt == 1) THEN
                DO k  = 2,kte
                   grid%ph_2(i,k,j) = grid%ph_2(i,k-1,j) - &
-                                grid%dnw(k-1) * ( ((grid%c1h(k)*grid%mub(i,j)+grid%c2h(k))+(grid%c1h(k)*grid%mu_2(i,j)))*grid%al(i,k-1,j) &
+                                grid%dnw(k-1) * ( ((grid%c1h(k)*grid%mub_b(i,j)+grid%c2h(k)+grid%c5h(k)*grid%mub_p(i,j))+(grid%c1h(k)*grid%mu_2(i,j)))*grid%al(i,k-1,j) &
                               + (grid%c1h(k)*grid%mu_2(i,j))*grid%alb(i,k-1,j) )
                   grid%ph0(i,k,j) = grid%ph_2(i,k,j) + grid%phb(i,k,j)
                END DO
@@ -2663,9 +2676,9 @@ endif
              ! produces better result.
                grid%ph_2(i,1,j) = grid%phb(i,1,j)
                DO k = 2,kte
-                  pfu = grid%c3f(k  )*(grid%MUB(i,j)+grid%MU_2(i,j)) + grid%c4f(k  ) + grid%p_top
-                  pfd = grid%c3f(k-1)*(grid%MUB(i,j)+grid%MU_2(i,j)) + grid%c4f(k-1) + grid%p_top
-                  phm = grid%c3h(k-1)*(grid%MUB(i,j)+grid%MU_2(i,j)) + grid%c4h(k-1) + grid%p_top
+                  pfu = grid%c3f(k  )*(grid%MUB_b(i,j)+grid%MU_2(i,j)) + grid%c4f(k  ) + grid%c6f(k  )*grid%MUB_p(i,j) + grid%p_top
+                  pfd = grid%c3f(k-1)*(grid%MUB_b(i,j)+grid%MU_2(i,j)) + grid%c4f(k-1) + grid%c6f(k-1)*grid%MUB_p(i,j) + grid%p_top
+                  phm = grid%c3h(k-1)*(grid%MUB_b(i,j)+grid%MU_2(i,j)) + grid%c4h(k-1) + grid%c6h(k-1)*grid%MUB_p(i,j) + grid%p_top
                   grid%ph_2(i,k,j) = grid%ph_2(i,k-1,j) + grid%alt(i,k-1,j)*phm*LOG(pfd/pfu)
                END DO
 

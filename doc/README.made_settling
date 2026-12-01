@@ -1,0 +1,89 @@
+MADE Modal Gravitational Settling & Unified Surface Dry Deposition
+===================================================================
+
+Overview
+--------
+In standard WRF-Chem MADE aerosol schemes (SORGAM, SORGAM-VBS, SOA-VBS, and
+SOA-VBS-HET), modal gravitational sedimentation is applied only in the lowest
+model layer (`VDVG_2`), with no vertical gravitational transport between layers
+aloft. Coarse dust (`soila`, `corn`) and aerosol particles lofted above the
+boundary layer therefore remain artificially suspended over multi-day episodes.
+In addition, legacy unshifted 7-point Gauss-Hermite quadrature centered at
+number median diameter `d_g` underestimates the 3rd-moment mass-weighted
+settling speed of the wide coarse mode (`sigma_g = 2.5`) by ~46-51%, while pure
+Stokes settling in legacy `VDVG_2` omits non-Stokes drag for larger particles.
+
+This feature (`chem/module_aer_settling.F`) provides:
+1. All-layer vertical gravitational settling across Aitken (`i`), Accumulation
+   (`j`), and Coarse (`c`) modes for all 16 MADE aerosol packages.
+2. Unified profile-consistent surface dry deposition (`made_vdvg_unified`:
+   `VDEP = VSED + VTURB`) across the 4 MADE dry-deposition drivers when
+   enabled (`aer_settle_opt > 0`).
+3. Strict backward compatibility: legacy `VDVG_2` and baseline behavior remain
+   bit-identical when `aer_settle_opt = 0` (the default).
+
+Supported Chemical Mechanisms (`chem_opt`)
+------------------------------------------
+All 16 WRF-Chem MADE mechanisms are supported:
+- SORGAM:       2, 11, 41, 42, 43
+- SORGAM-VBS:   105, 106, 107, 131, 132
+- SOA-VBS:      102, 103, 104, 108, 109
+- SOA-VBS-HET:  100
+
+When `aer_settle_opt > 0`, `chem/dry_dep_driver.F` skips `gocart_settling_driver`
+for overlapping MADE `chem_opt` schemes so coarse aerosols are not double-settled.
+
+Namelist Options (`&chem`)
+--------------------------
+`aer_settle_opt` (max_domains, integer, default = 0):
+  0 = Off (default; bit-identical legacy WRF-Chem behavior and legacy `VDVG_2`).
+  1 = All-layer gravitational settling for Coarse mode only (`soila`, `seas`,
+      `antha`, `corn`), plus unified surface `made_vdvg_unified`.
+  2 = All-layer gravitational settling for all 3 MADE modes (Aitken `i`,
+      Accumulation `j`, Coarse `c` mass & number tracers), plus unified surface
+      `made_vdvg_unified`.
+
+`aer_settle_vmax` (max_domains, real, default = 0.50, units: m s-1):
+  Upper bound applied to modal settling velocities before column transport.
+
+Opt-In 3D Diagnostic Fields
+---------------------------
+Six 3D modal settling-velocity fields are registered in `Registry/registry.chem`
+without the default `'h'` history flag so default `wrfout` size is unchanged:
+  `vsed_i0`, `vsed_i3`  (Aitken mode number & mass settling velocity, m s-1)
+  `vsed_j0`, `vsed_j3`  (Accumulation mode number & mass settling velocity, m s-1)
+  `vsed_c0`, `vsed_c3`  (Coarse mode number & mass settling velocity, m s-1)
+
+To write these diagnostics into `wrfout` without recompiling, add to `&time_control`:
+  iofields_filename       = 'my_iofields.txt',
+  ignore_iofields_warning = .true.,
+
+and place the following line in `my_iofields.txt` inside the run directory:
+  +:h:0:vsed_i0,vsed_i3,vsed_j0,vsed_j3,vsed_c0,vsed_c3
+
+Numerics & Physics Summary
+--------------------------
+- Moment-shifted 7-point Gauss-Hermite quadrature (`calc_mode_vsed_gh`):
+  - 0th moment (number) centered at `d_g`.
+  - 3rd moment (mass) shifted analytically to mass median diameter
+    `d_g3 = d_g * exp(3 * ln^2(sigma_g))` so the integrand peak lies at the
+    quadrature center (< 0.05% error vs 100-400 pt references across all 3 modes).
+  - Includes Cunningham slip correction and 8-iteration geometric
+    Schiller-Naumann drag (Re > 0).
+- Surface unification (`made_vdvg_unified` with `calc_mode_vturb_gh`):
+  Reuses `calc_mode_vsed_gh` for gravitational settling plus moment-shifted
+  turbulent transfer across all 4 MADE `*_depdriver` routines (`0.34%` max
+  error vs 100-pt reference across Aitken/Accumulation/Coarse sizes).
+- Implicit column solver (`settle_column_implicit`):
+  Single-pass top-down `REAL(KIND=8)` backward-Euler flux solver in dry-air mass
+  coordinates (unconditionally stable for CFL > 1, positive-definite, mass
+  error < 1e-15). Surface boundary flux uses `v_out(kts) = 0` because surface
+  removal is handled by `vertmx` + `ddvel` (no double-counting).
+
+Validation Summary (`chem_opt = 100`, 48-h Middle East Dust Run, 10-min output)
+-------------------------------------------------------------------------------
+Over hours 24-48 (145 frames, `aer_settle_opt = 2` vs `0`):
+- Domain-mean column `soila` burden:   -80.9% (139.9 -> 26.8 mg m-2)
+- 2-5 km AGL aloft `soila`:            -85.8% (33.1 -> 4.7 ug kg-1)
+- Coarse size sorting at 2.5-3.5 km:   -40.6% (`d_g,c`: 4.63 -> 2.75 um)
+- Fine modes preserved: surface `PM2_5_DRY` +0.98%, `so4aj` +0.54%.

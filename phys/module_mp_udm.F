@@ -2635,7 +2635,7 @@ subroutine udm2d(t1, q1                                          &
        temp = (den(k,i)*max(qci(k,i,2),qcmin))
        temp = exp(log(temp)*0.75)
        ni(k) = min(max(5.38e7*temp,1.e3),1.e6)
-       if(qci(k,i,2)<=0.0) then
+       if(qci(k,i,2)<=qcmin) then
          vti(k) = 0.
        else
          mi(k)  = den(k,i)*qci(k,i,2)/ni(k)

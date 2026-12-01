@@ -826,29 +826,29 @@
              falkn(i,k) = ncr(i,k,3)*workn(i,k)/mstep(i)
              fall(i,k,1) = fall(i,k,1)+falk(i,k,1)
              falln(i,k) = falln(i,k)+falkn(i,k)
-             dqr(i,k) = min(falk(i,k,1)*dtcld/dend(i,k),qrs(i,k,1))
-             dqr(i,k+1) = min(falk(i,k+1,1)*delz(i,k+1)/delz(i,k)              &
-                          *dtcld/dend(i,k),qrs(i,k+1,1))
-             dnr(i,k) = min(falkn(i,k)*dtcld,ncr(i,k,3))
-             dnr(i,k+1) = min(falkn(i,k+1)*delz(i,k+1)/delz(i,k)*dtcld,        &
-                          ncr(i,k+1,3))
-             qrs(i,k,1) = max(qrs(i,k,1)-dqr(i,k)+dqr(i,k+1),0.)
-             ncr(i,k,3) = max(ncr(i,k,3)-dnr(i,k)+dnr(i,k+1),0.)
+             qrs(i,k,1) = max(qrs(i,k,1)-(falk(i,k,1)-falk(i,k+1,1)           &
+                         *delz(i,k+1)/delz(i,k))*dtcld/den(i,k),0.)
+             ncr(i,k,3) = max(ncr(i,k,3)-(falkn(i,k)-falkn(i,k+1)*delz(i,k+1) &
+                         /delz(i,k))*dtcld,0.)
             endif
           enddo
         enddo
         do k = kts, kte
           do i = its, ite
-            qrs_tmp(i,k,1) = qrs(i,k,1)
-            ncr_tmp(i,k) = ncr(i,k,3)
+            if(n.le.mstep(i)) then
+              qrs_tmp(i,k,1) = qrs(i,k,1)
+              ncr_tmp(i,k) = ncr(i,k,3)
+            endif
           enddo
         enddo
         call slope_rain(qrs_tmp,ncr_tmp,den_tmp,denfac,t,rslope,rslopeb,rslope2, &
                      rslope3,work1,workn,its,ite,kts,kte)
         do k = kte, kts, -1
           do i = its, ite
-            work1(i,k,1) = work1(i,k,1)/delz(i,k)
-            workn(i,k) = workn(i,k)/delz(i,k)
+            if(n.le.mstep(i)) then
+              work1(i,k,1) = min(work1(i,k,1)/delz(i,k), real(mstep(i))/dtcld)
+              workn(i,k)   = min(workn(i,k)/delz(i,k),   real(mstep(i))/dtcld)
+            endif
           enddo
         enddo
       enddo

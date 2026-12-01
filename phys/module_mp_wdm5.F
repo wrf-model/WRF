@@ -748,16 +748,20 @@ CONTAINS
         enddo
         do k = kts, kte
           do i = its, ite
-            qrs_tmp(i,k,1) = qrs(i,k,1)
-            ncr_tmp(i,k) = ncr(i,k,3)
+            if(n.le.mstep(i)) then
+              qrs_tmp(i,k,1) = qrs(i,k,1)
+              ncr_tmp(i,k) = ncr(i,k,3)
+            endif
           enddo
         enddo
         call slope_rain(qrs_tmp,ncr_tmp,den_tmp,denfac,t,rslope,rslopeb,rslope2, &
                      rslope3,work1,workn,its,ite,kts,kte)
         do k = kte, kts, -1
           do i = its, ite
-            work1(i,k,1) = work1(i,k,1)/delz(i,k)
-            workn(i,k) = workn(i,k)/delz(i,k)
+            if(n.le.mstep(i)) then
+              work1(i,k,1) = min(work1(i,k,1)/delz(i,k), real(mstep(i))/dtcld)
+              workn(i,k)   = min(workn(i,k)/delz(i,k),   real(mstep(i))/dtcld)
+            endif
           enddo
         enddo
       enddo

@@ -598,6 +598,7 @@ CONTAINS
                its,ite, jts,jte, kts,kte                                )
 
    USE module_configure,only:  grid_config_rec_type
+   USE module_aer_settling, only: made_vdvg_unified
    TYPE (grid_config_rec_type) , INTENT (IN) :: config_flags
    INTEGER,      INTENT(IN   )    ::                             &
                                       numgas, &
@@ -942,6 +943,15 @@ CONTAINS
              KNNUC, KNACC,KNCOR,                       &
              PDENSN, PDENSA, PDENSC,                   &
              VSED, VDEP )                                             
+        else if (config_flags%aer_settle_opt > 0) then
+        CALL made_vdvg_unified( k, config_flags%aer_settle_vmax,               &
+             BLKTA(1), BLKDENS(1), AER_RES(I,j), USTAR(1), PBLH(1),           &
+             ZNTT(1), RMOLM(1), AMU(1), DGNUC(1), DGACC(1), DGCOR(1), XLM(1), &
+             PDENSN(1), PDENSA(1), PDENSC(1),                                 &
+             VSED(1,VSNNUC), VSED(1,VSMNUC), VSED(1,VSNACC), VSED(1,VSMACC),  &
+             VSED(1,VSNCOR), VSED(1,VSMCOR),                                  &
+             VDEP(1,VDNNUC), VDEP(1,VDMNUC), VDEP(1,VDNACC), VDEP(1,VDMACC),  &
+             VDEP(1,VDNCOR), VDEP(1,VDMCOR) )
         else
         CALL VDVG_2(  BLKSIZE, NSPCSDA, NUMCELLS,k,CBLK, &
              BLKTA, BLKDENS, AER_RES(I,j), USTAR, PBLH,&

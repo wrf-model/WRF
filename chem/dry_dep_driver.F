@@ -32,6 +32,7 @@ CONTAINS
                setvel_1,setvel_2,setvel_3,setvel_4,setvel_5, imod,        &
                is_CAMMGMP_used,                                           &
                dep_vel,num_vert_mix,                                      &
+               vsed_i0,vsed_i3,vsed_j0,vsed_j3,vsed_c0,vsed_c3,           &
                ids,ide, jds,jde, kds,kde,                                 &
                ims,ime, jms,jme, kms,kme,                                 &
                its,ite, jts,jte, kts,kte                                  )
@@ -53,6 +54,7 @@ CONTAINS
   USE module_aer_drydep
   USE module_aerosols_soa_vbs, only: soa_vbs_depdriver
   USE module_aerosols_soa_vbs_het, only: soa_vbs_het_depdriver
+  USE module_aer_settling, only: made_settling_driver
 
   USE module_cam_mam_drydep, only:  cam_mam_drydep_driver
   
@@ -147,6 +149,8 @@ CONTAINS
           INTENT(INOUT) ::                                      &
                     ddlen, & !dry deposition length
                     ddflx    !dry deposition flux
+   REAL,  DIMENSION( ims:ime, kms:kme, jms:jme ), INTENT(OUT) :: &
+                    vsed_i0, vsed_i3, vsed_j0, vsed_j3, vsed_c0, vsed_c3
 
    REAL, INTENT(OUT), dimension(ims:ime,kms:kme,jms:jme) :: nsource, &
 	     ccn1,ccn2,ccn3,ccn4,ccn5,ccn6  ! number conc of aerosols activated at supersat
@@ -179,6 +183,7 @@ CONTAINS
       INTEGER :: l2,m,lnum,lmass
 
       LOGICAL :: highnh3, rainflag, vegflag, wetflag
+      LOGICAL :: do_gocart_settling
 ! ..
 ! .. Local Arrays ..
       REAL :: p(kts:kte)
@@ -1414,11 +1419,18 @@ CONTAINS
 
    IF((config_flags%dust_opt .EQ. 1) .OR. (config_flags%dust_opt .GE. 3) .OR. &
       (config_flags%seas_opt .GE. 1) ) THEN
-   settling_select: SELECT CASE(config_flags%chem_opt)
+      do_gocart_settling = .FALSE.
+      settling_select: SELECT CASE(config_flags%chem_opt)
+      CASE (DUST,GOCART_SIMPLE,GOCARTRACM_KPP,MOZCART_KPP,T1_MOZCART_KPP)
+         do_gocart_settling = .TRUE.
 !!! TUCCELLA
-   CASE (DUST,GOCART_SIMPLE,GOCARTRACM_KPP,MOZCART_KPP,T1_MOZCART_KPP,RADM2SORG,RADM2SORG_AQ, &
-         RADM2SORG_AQCHEM,RACMSORG_AQCHEM_KPP,RACM_ESRLSORG_AQCHEM_KPP,RACM_SOA_VBS_AQCHEM_KPP)
-       CALL wrf_debug(15,'call gocart settling routine')
+      CASE (RADM2SORG,RADM2SORG_AQ,RADM2SORG_AQCHEM,RACMSORG_AQCHEM_KPP, &
+            RACM_ESRLSORG_AQCHEM_KPP,RACM_SOA_VBS_AQCHEM_KPP)
+         do_gocart_settling = (config_flags%aer_settle_opt <= 0)
+      END SELECT settling_select
+
+      IF (do_gocart_settling) THEN
+         CALL wrf_debug(15,'call gocart settling routine')
          call gocart_settling_driver(dtstep,config_flags,t_phy,moist,  &
          chem,rho_phy,dz8w,p8w,p_phy,         &
          dustin,seasin,dx,g, &
@@ -1428,7 +1440,7 @@ CONTAINS
          ids,ide, jds,jde, kds,kde,                                        &
          ims,ime, jms,jme, kms,kme,                                        &
          its,ite, jts,jte, kts,kte                                         )
-   END SELECT settling_select
+      END IF
    ENDIF
 
 
@@ -1455,6 +1467,26 @@ CASE (CHEM_VASH, CHEM_VOLC, CHEM_VOLC_4BIN)
 CASE DEFAULT
     CALL wrf_debug(15,'no settling routine')
 END SELECT vash_settling_select
+
+   IF (config_flags%aer_settle_opt > 0) THEN
+      SELECT CASE (config_flags%chem_opt)
+      CASE (RADM2SORG,RADM2SORG_AQ,RADM2SORG_AQCHEM,RADM2SORG_KPP,      &
+            RACMSORG_AQ,RACMSORG_AQCHEM_KPP,RACMSORG_KPP,               &
+            RACM_ESRLSORG_KPP,RACM_ESRLSORG_AQCHEM_KPP,                 &
+            RACM_SOA_VBS_KPP,RACM_SOA_VBS_AQCHEM_KPP,                   &
+            RACM_SOA_VBS_HET_KPP,CBMZSORG,CBMZSORG_AQ,                  &
+            CB05_SORG_AQ_KPP,CB05_SORG_VBS_AQ_KPP)
+         CALL wrf_debug(15,'call made_settling_driver')
+         CALL made_settling_driver( dtstep, config_flags,               &
+              t_phy, p_phy, alt, dz8w, chem, h2oai, h2oaj,              &
+              vsed_i0, vsed_i3, vsed_j0, vsed_j3, vsed_c0, vsed_c3,     &
+              ids,ide, jds,jde, kds,kde,                                &
+              ims,ime, jms,jme, kms,kme,                                &
+              its,ite, jts,jte, kts,kte                                 )
+      CASE DEFAULT
+         CALL wrf_debug(15,'aer_settle_opt > 0 applies only to MADE aerosol options')
+      END SELECT
+   END IF
 
 
        CALL wrf_debug(15,'end of dry_dep_driver')

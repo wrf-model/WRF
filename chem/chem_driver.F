@@ -1072,6 +1072,8 @@
                  grid%setvel_5, imod,                                                 &                  
                  grid%is_CAMMGMP_used,                                                &
                  grid%dep_vel,grid%num_vert_mix,                                      &
+                 grid%vsed_i0,grid%vsed_i3,grid%vsed_j0,grid%vsed_j3,                 &
+                 grid%vsed_c0,grid%vsed_c3,                                           &
                  ids,ide, jds,jde, kds,kde,                                           &
                  ims,ime, jms,jme, kms,kme,                                           &
                  its,ite,jts,jte,kts,kte)

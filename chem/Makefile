@@ -60,6 +60,7 @@ MODULES =                                 \
         module_ghg_fluxes.o               \
         module_gocart_drydep.o            \
         module_gocart_settling.o          \
+        module_aer_settling.o             \
         module_gocart_so2so4.o            \
         module_input_tracer_data.o        \
         module_interpolate.o              \

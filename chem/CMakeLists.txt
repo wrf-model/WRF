@@ -68,6 +68,7 @@ target_sources(
                   module_ghg_fluxes.F
                   module_gocart_drydep.F
                   module_gocart_settling.F
+                  module_aer_settling.F
                   module_gocart_so2so4.F
                   module_input_tracer_data.F
                   module_interpolate.F

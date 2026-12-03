@@ -78,7 +78,7 @@
                  INTENT(OUT) :: lnox_total, lnox_ic, lnox_cg
 #endif
 
- CHARACTER (LEN=80) :: message
+ CHARACTER (LEN=250) :: message
 
 !-----------------------------------------------------------------
 
@@ -309,7 +309,7 @@
  REAL(8) :: LtngActivationTime
  REAL(8) :: nextTime
  REAL, DIMENSION( ims:ime, jms:jme ) :: total_flashrate
- CHARACTER (LEN=80) :: message
+ CHARACTER (LEN=250) :: message
  LOGICAL :: do_ltng
 
  REAL, PARAMETER            :: reflthreshold = 20. ! reflectivity threshold for CRM schemes

@@ -128,7 +128,7 @@ character *19 :: temp19
 character *24 :: temp24 , temp24b
 character(len=24) :: start_date_hold
 
-   CHARACTER (LEN=256)     :: message
+   CHARACTER (LEN=512)     :: message
 integer :: ii
 
 #include "version_decl"

@@ -60,7 +60,7 @@
 
    IMPLICIT NONE
    !  Input data.
-   TYPE (domain)          :: grid
+   TYPE (domain), TARGET, INTENT(INOUT) :: grid
 
    LOGICAL , INTENT(IN)   :: allowed_to_read
 
@@ -134,6 +134,8 @@
 !..Need to fill special height var for setting up initial condition.  G. Thompson
    REAL, ALLOCATABLE, DIMENSION(:,:,:) :: z_at_q
    REAL, ALLOCATABLE, DIMENSION(:,:,:) :: dz8w   !mchen
+   REAL, ALLOCATABLE, TARGET :: t_dry(:,:,:)
+   REAL, POINTER :: t_lev(:,:,:)
 
 !  CCN for MP=18 initializatio
    REAL :: ccn_max_val
@@ -2043,6 +2045,24 @@ endif
 
 DEALLOCATE(z_at_q)
 
+   IF ( config_flags%p_lev_diags == PRESS_DIAGS .OR. &
+        config_flags%z_lev_diags == Z_DIAGS ) THEN
+      t_lev => grid%t_2
+      IF ( config_flags%use_theta_m == 1 .AND. P_QV >= PARAM_FIRST_SCALAR ) THEN
+         !  The level diagnostics expect dry perturbation potential temperature.
+         ALLOCATE(t_dry(ims:ime,kms:kme,jms:jme), STAT=alloc_status)
+         IF ( alloc_status /= 0 ) CALL wrf_error_fatal ( 'Error allocating dry theta for level diagnostics' )
+         DO j = jts, MIN(jte,jde-1)
+            DO k = kts, kte-1
+               DO i = its, MIN(ite,ide-1)
+                  t_dry(i,k,j) = (grid%t_2(i,k,j)+t0)/(1.+rvovrd*moist(i,k,j,P_QV)) - t0
+               END DO
+            END DO
+         END DO
+         t_lev => t_dry
+      ENDIF
+   ENDIF
+
    IF (config_flags%p_lev_diags == PRESS_DIAGS ) THEN
     CALL wrf_debug ( 200 , ' PLD: pressure level diags' )
     CALL pld (                                  &
@@ -2050,7 +2070,7 @@ DEALLOCATE(z_at_q)
                   U=grid%u_2                    &
                  ,V=grid%v_2                    &
                  ,W=grid%w_2                    &
-                 ,t=grid%t_2                    &
+                 ,t=t_lev                       &
                  ,qv=moist(:,:,:,P_QV)          &
                  ,zp=grid%ph_2                  &
                  ,zb=grid%phb                   &
@@ -2129,7 +2149,7 @@ DEALLOCATE(z_at_q)
                   U=grid%u_2                    &
                  ,V=grid%v_2                    &
                  ,W=grid%w_2                    &
-                 ,t=grid%t_2                    &
+                 ,t=t_lev                       &
                  ,qv=moist(:,:,:,P_QV)          &
                  ,zp=grid%ph_2                  &
                  ,zb=grid%phb                   &
@@ -2170,6 +2190,8 @@ DEALLOCATE(z_at_q)
                  ,IMS=ims,IME=ime, JMS=jms,JME=jme, KMS=kms,KME=kme    &
                  ,ITS=its,ITE=ite, JTS=jts,JTE=jte, KTS=kts,KTE=kte    )
    ENDIF
+
+   IF ( ALLOCATED(t_dry) ) DEALLOCATE(t_dry)
 
    IF ( config_flags%diag_nwp2 == DO_TRAD_FIELDS ) THEN
       CALL wrf_debug ( 100 , '--> CALL DIAGNOSTICS PACKAGE: TRAD_FIELDS' )

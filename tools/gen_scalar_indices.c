@@ -234,7 +234,7 @@ gen_scalar_indices1 ( FILE * fp, FILE ** fp2 )
               }
             }
           } else {
-            fprintf(stderr, "WARNING: There is no 4D array named %s\n",assoc_4d);continue ;
+            fprintf(stderr, "WARNING: There is no 4D array named %s\n",assoc_4d);
           }
         }
 

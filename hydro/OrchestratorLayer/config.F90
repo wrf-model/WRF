@@ -1223,10 +1223,10 @@ contains
        rewind(f_in)
        read(f_in, NML=CROCUS_nlist, iostat=ierr)
     else
-       ! check that file exists
+       ! Crocus is optional: without namelist.hrldas, leave it off (opt keeps its defaults).
+       ! Runs coupled to WRF have no namelist.hrldas, and WRF's Noah-MP has no Crocus.
        inquire(file=filename, exist=f_exists)
-       if (f_exists .eqv. .false.) &
-           call hydro_stop (" FATAL ERROR: namelist.hrldas does not exist")
+       if (.not. f_exists) return
        open(newunit=f_local, file=filename, form="FORMATTED", iostat=ierr)
        read(f_local, NML=CROCUS_nlist, iostat=ierr)
        close(f_local)

@@ -19,10 +19,10 @@ implicit none
 
 ! Declare parameter values for module.
 integer, parameter :: numChVars = 11
-integer, parameter :: numLdasVars = 116
+integer, parameter :: numLdasVars = 118
 ! Note: if more ldas variables are added the logic will need to be changed in
 !       module_NWM_io.F:output_NoahMP_NWM for when to close the restart file
-integer, parameter :: numLdasVars_crocus_off = 98
+integer, parameter :: numLdasVars_crocus_off = 100
 
 integer, parameter :: numRtDomainVars = 5
 integer, parameter :: numLakeVars = 2
@@ -1068,20 +1068,20 @@ subroutine initLdasDict(ldasOutDict,procId,diagFlag)
                                "TG","TV","TAH","TGV","TGB", &                            !46-50
                                "T2MV","T2MB","Q2MV","Q2MB","EAH", &                      !51-55
                                "FWET","ZSNSO_SN","SNICE","SNLIQ","SOIL_T", &             !56-60
-                               "SOIL_W","SNOW_T","SOIL_M","SNOWH","SNEQV", &             !60-65
+                               "SOIL_W","SNOW_T","SOIL_M","SNOWH","SNEQV", &             !61-65
                                "QSNOW","ISNOW","FSNO","ACSNOW","ACSNOM", &               !66-70
                                "CM","CH","CHV","CHB","CHLEAF", &                         !71-75
                                "CHUC","CHV2","CHB2","LFMASS","RTMASS", &                 !76-80
                                "STMASS","WOOD","STBLCP","FASTCP","NEE", &                !81-85
                                "GPP","NPP","PSN","APAR","ACCET", &                       !86-90
                                "CANWAT","SOILICE","SOILSAT_TOP","SOILSAT","SNOWT_AVG", & !91-95
-                               "ALBSND","ALBSNI","QRAIN",&                               !96-98
-                               "glacier", "glacier_thickness" ,"PSNOWALB",&              !99-101
-                               "PSNOWTHRUFAL" ,"PSNOWHEIGHT","PSNOWTOTSWE" ,&            !102-104
-                               "PSNOWGRAN1","PSNOWGRAN2","PSNOWAGE",&                    !105-107
-                               "PSNOWTEMP","PSNOWDZ","PSNOWHIST",&                       !108-110
-                               "PSNOWLIQ","PSNOWHEAT","PSNOWRHO",&                       !111-113
-                               "PSNOWSWE", "FLOW_ICE", "FLOW_SNOW"]                      !114-116
+                               "ALBSND","ALBSNI","QRAIN","MODDRAIN","MODDRAINout",&      !96-100
+                               "glacier", "glacier_thickness" ,"PSNOWALB",&              !101-103
+                               "PSNOWTHRUFAL" ,"PSNOWHEIGHT","PSNOWTOTSWE" ,&            !104-106
+                               "PSNOWGRAN1","PSNOWGRAN2","PSNOWAGE",&                    !107-109
+                               "PSNOWTEMP","PSNOWDZ","PSNOWHIST",&                       !110-112
+                               "PSNOWLIQ","PSNOWHEAT","PSNOWRHO",&                       !113-115
+                               "PSNOWSWE", "FLOW_ICE", "FLOW_SNOW"]                      !116-118
 
   ldasOutDict%longName(:) = [character(len=128) :: &
                               "Dominant vegetation category",&          !1
@@ -1181,25 +1181,25 @@ subroutine initLdasDict(ldasOutDict,procId,diagFlag)
                               "average snow temperature (by layer mass)",& !95
                               "snowpack albedo, direct",&               !96
                               "snowpack albedo, diffuse",&              !97
-                              "Rainfall rate on the ground",&           !98
-                              "Glacier grid point",&                    !99
-                              "Glacier height",&                        !100
-                              "Snow albedo",&                           !101
-                              "Runoff from glacier",&                   !102
-                              "Total snow height",&                     !103
-                              "Total snow swe", &                       !104
-                               "Snow gran 1, optiacal diameter",&       !105
-                               "Snow gran 2, sphericity",&              !106
-                               "Snow age",&                             !107
-                               "Snow temperature",&                     !108
-                               "Snow thickness",&                       !109
-                               "Snow history",&                         !110
-                               "Liquid in snow",&                       !111
-                               "Snow heat",&                            !112
-                               "Snow density",&                         !113
-                               "Snow water equivalent", &               !114
-                               "Accumulated glacier melt from ice", &   !115
-                               "Accumulated glacier melt from snow"]    !116
+                              "Rainfall rate on the ground","MODDRAIN","MODDRAINout",&           !98-100
+                              "Glacier grid point",&                    !101
+                              "Glacier height",&                        !102
+                              "Snow albedo",&                           !103
+                              "Runoff from glacier",&                   !104
+                              "Total snow height",&                     !105
+                              "Total snow swe", &                       !106
+                               "Snow gran 1, optiacal diameter",&       !107
+                               "Snow gran 2, sphericity",&              !108
+                               "Snow age",&                             !109
+                               "Snow temperature",&                     !110
+                               "Snow thickness",&                       !111
+                               "Snow history",&                         !112
+                               "Liquid in snow",&                       !113
+                               "Snow heat",&                            !114
+                               "Snow density",&                         !115
+                               "Snow water equivalent", &               !116
+                               "Accumulated glacier melt from ice", &   !117
+                               "Accumulated glacier melt from snow"]    !118
 
    ldasOutDict%units(:) = [character(len=64) :: &
                             "category","category","-","-","-", &               !1-5
@@ -1221,13 +1221,13 @@ subroutine initLdasDict(ldasOutDict,procId,diagFlag)
                             "g m-2","g m-2","g m-2","g m-2","g m-2s-1 CO2", &  !81-85
                             "g m-2s-1 C","g m-2s-1 C","umol CO2 m-2 s-1","W m-2","mm", & !86-90
                             "mm","1","1","1","K", &                            !91-95
-                            "-","-","mm s-1",&                                 !96-98
-                            "-","m","-", &                                     !99-101
-                            "kg/(m2 s)","m","kg m-2",&                         !102-104
-                            "m","-","days since snowfall",&                    !105-107
-                            "K","m","-",&                                      !108-110
-                            "kg/m3","J/m2","m",&                               !111-113
-                            "kg m-2","kg/m2","kg/m2"]                          !114-116
+                            "-","-","mm s-1","m","m d-1",&                     !96-100
+                            "-","m","-", &                                     !101-103
+                            "kg/(m2 s)","m","kg m-2",&                         !104-106
+                            "m","-","days since snowfall",&                    !107-109
+                            "K","m","-",&                                      !110-112
+                            "kg/m3","J/m2","m",&                               !113-115
+                            "kg m-2","kg/m2","kg/m2"]                          !116-118
 
    ldasOutDict%scaleFactor(:) = [1.0, 1.0, 0.01, 0.1, 0.1, &                   !1-5
                                  0.1, 0.01, 0.1, 0.00001, 0.01, &              !6-10
@@ -1248,13 +1248,13 @@ subroutine initLdasDict(ldasOutDict,procId,diagFlag)
                                  0.01, 0.01, 0.01, 0.01, 0.01, &               !81-85
                                  0.01, 0.01, 0.01, 0.01, 0.01, &               !86-90
                                  0.01, 0.01, 0.001, 0.001, 0.1, &              !91-95
-                                 0.01, 0.01, 0.00001, &                        !96-98
-                                 1.0, 0.1, 0.01, &                             !99-101
-                                 0.0001, 0.0001, 0.1, &                        !102-104
-                                 0.01, 0.01, 0.01, &                           !105-107
-                                 0.1, 0.0001, 0.01, &                          !108-110
-                                 0.001, 1000.0, 0.1, &                         !111-113
-                                 0.1, 0.001, 0.001 ]                           !114-116
+                                 0.01, 0.01, 0.00001,0.01,0.01, &              !96-100
+                                 1.0, 0.1, 0.01, &                             !101-103
+                                 0.0001, 0.0001, 0.1, &                        !104-106
+                                 0.01, 0.01, 0.01, &                           !107-109
+                                 0.1, 0.0001, 0.01, &                          !110-112
+                                 0.001, 1000.0, 0.1, &                         !113-115
+                                 0.1, 0.001, 0.001 ]                           !116-118
 
    ldasOutDict%addOffset(:) = [0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0, & !1-10
                                0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0, & !11-20
@@ -1265,13 +1265,13 @@ subroutine initLdasDict(ldasOutDict,procId,diagFlag)
                                0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0, & !61-70
                                0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0, & !71-80
                                0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0, & !81-90
-                               0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0, &         !91-98
-                               0.0,0.0,0.0, &                             !99-101
-                               0.0,0.0,0.0, &                             !102-104
-                               0.0,0.0,0.0, &                             !105-107
-                               0.0,0.0,0.0, &                             !108-110
-                               0.0,0.0,0.0, &                             !111-113
-                               0.0,0.0,0.0]                               !114-116
+                               0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0, & !91-100
+                               0.0,0.0,0.0, &                             !101-103
+                               0.0,0.0,0.0, &                             !104-106
+                               0.0,0.0,0.0, &                             !107-109
+                               0.0,0.0,0.0, &                             !110-112
+                               0.0,0.0,0.0, &                             !113-115
+                               0.0,0.0,0.0]                               !116-118
 
    ! Note that output flags will be set in the the output routine, and will vary
    ! by the IOC flag specified in hydro.namelist.
@@ -1284,13 +1284,13 @@ subroutine initLdasDict(ldasOutDict,procId,diagFlag)
                              0,0,0,0,0,0,0,0,0,0, & !61-70
                              0,0,0,0,0,0,0,0,0,0, & !71-80
                              0,0,0,0,0,0,0,0,0,0, & !81-90
-                             0,0,0,0,0,0,0,0, &     !91-98
-                             0,0,0, &               !99-101
-                             0,0,0, &               !102-104
-                             0,0,0, &               !105-107
-                             0,0,0, &               !108-110
-                             0,0,0, &               !111-103
-                             0,0,0]                 !114-116
+                             0,0,0,0,0,0,0,0,0,0, & !91-100
+                             0,0,0, &               !101-103
+                             0,0,0, &               !104-106
+                             0,0,0, &               !107-109
+                             0,0,0, &               !110-112
+                             0,0,0, &               !113-115
+                             0,0,0]                 !116-118
 
    ldasOutDict%timeZeroFlag(:) = [1,1,1,1,1,1,1,1,1,1, & !1-10
                                   1,1,1,1,1,1,1,1,1,1, & !11-20
@@ -1301,13 +1301,13 @@ subroutine initLdasDict(ldasOutDict,procId,diagFlag)
                                   1,1,1,1,1,1,1,1,1,1, & !61-70
                                   1,1,1,1,1,1,1,1,1,1, & !71-80
                                   1,1,1,1,1,1,1,1,1,1, & !81-90
-                                  1,1,1,1,1,1,1,1, &     !91-98
-                                  1,1,1, &               !99-101
-                                  1,1,1, &               !102-104
-                                  1,1,1, &               !105-107
-                                  1,1,1, &               !108-110
-                                  1,1,1, &               !111-113
-                                  1,1,1]                 !114-116
+                                  1,1,1,1,1,1,1,1,1,1, & !91-100
+                                  1,1,1, &               !101-103
+                                  1,1,1, &               !104-106
+                                  1,1,1, &               !107-109
+                                  1,1,1, &               !110-112
+                                  1,1,1, &               !113-115
+                                  1,1,1]                 !116-118
 
    ldasOutDict%numLev(:) = [1,1,1,1,1,1,1,1,1,1, &  !1-10
                             1,1,1,1,1,1,1,1,1,1, &  !11-20
@@ -1318,14 +1318,14 @@ subroutine initLdasDict(ldasOutDict,procId,diagFlag)
                             4,3,4,1,1,1,1,1,1,1, &  !61-70
                             1,1,1,1,1,1,1,1,1,1, &  !71-80
                             1,1,1,1,1,1,1,1,1,1, &  !81-90
-                            1,1,1,1,1,2,2,1, &      !91-98
-                            1,1,1, &                !99-101
-                            1,1,1, &                !102-104
-                            40,40,40, &             !105-107
-                            40,40,40, &             !108-110
-                            40,40,40, &             !111-113
-                            40,1,1]                 !114-116
-   ldasOutDict%numLev(105:114) = ldasOutDict%act_lev ! Set crocus levels to number from namelist
+                            1,1,1,1,1,2,2,1,1,1, &  !91-100
+                            1,1,1, &                !101-103
+                            1,1,1, &                !104-106
+                            40,40,40, &             !107-109
+                            40,40,40, &             !110-112
+                            40,40,40, &             !113-115
+                            40,1,1]                 !116-118
+   ldasOutDict%numLev(107:116) = ldasOutDict%act_lev ! Set crocus levels to number from namelist
 
    ldasOutDict%missingReal(:) = [-9999.0,-9999.0,-9999.0,-9999.0,-9999.0, & !1-5
                                  -9999.0,-9999.0,-9999.0,-9999.0,-9999.0, & !6-10
@@ -1346,13 +1346,13 @@ subroutine initLdasDict(ldasOutDict,procId,diagFlag)
                                  -9999.0,-9999.0,-9999.0,-9999.0,-9999.0, & !81-85
                                  -9999.0,-9999.0,-9999.0,-9999.0,-9999.0, & !86-90
                                  -9999.0,-9999.0,-9999.0,-9999.0,-9999.0, & !91-95
-                                 -9999.0,-9999.0,-999.0,                  & !96-98
-                                 -9999.0,-9999.0,-9999.0,                 & !99-101
-                                 -9999.0,-9999.0,-9999.0,                 & !102-104
-                                 -9999.0,-9999.0,-9999.0,                 & !105-107
-                                 -9999.0,-9999.0,-9999.0,                 & !108-110
-                                 -9999.0, 9999000.0,-9999.0,                 & !111-113
-                                 -9999.0,-9999.0,-9999.0 ]                  !114-116
+                                 -9999.0,-9999.0,-999.0,-9999.0,-9999.0,            & !96-100
+                                 -9999.0,-9999.0,-9999.0,                 & !101-103
+                                 -9999.0,-9999.0,-9999.0,                 & !104-106
+                                 -9999.0,-9999.0,-9999.0,                 & !107-109
+                                 -9999.0,-9999.0,-9999.0,                 & !110-112
+                                 -9999.0, 9999000.0,-9999.0,                 & !113-115
+                                 -9999.0,-9999.0,-9999.0 ]                  !116-118
 
    ldasOutDict%fillReal(:) = [-9999.0,-9999.0,-9999.0,-9999.0,-9999.0, & !1-5
                               -9999.0,-9999.0,-9999.0,-9999.0,-9999.0, & !6-10
@@ -1373,13 +1373,13 @@ subroutine initLdasDict(ldasOutDict,procId,diagFlag)
                               -9999.0,-9999.0,-9999.0,-9999.0,-9999.0, & !81-85
                               -9999.0,-9999.0,-9999.0,-9999.0,-9999.0, & !86-90
                               -9999.0,-9999.0,-9999.0,-9999.0,-9999.0, & !91-95
-                              -9999.0,-9999.0,-999.0,                  & !96-98
-                              -9999.0,-9999.0,-9999.0,                 & !99-101
-                              -9999.0,-9999.0,-9999.0,                 & !102-104
-                              -9999.0,-9999.0,-9999.0,                 & !105-107
-                              -9999.0,-9999.0,-9999.0,                 & !108-110
-                              -9999.0, 9999000.0,-9999.0,                 & !111-113
-                              -9999.0,-9999.0,-9999.0 ]                  !114-116
+                              -9999.0,-9999.0,-999.0,-9999.0,-9999.0,                  & !96-100
+                              -9999.0,-9999.0,-9999.0,                 & !101-103
+                              -9999.0,-9999.0,-9999.0,                 & !104-106
+                              -9999.0,-9999.0,-9999.0,                 & !107-109
+                              -9999.0,-9999.0,-9999.0,                 & !110-112
+                              -9999.0, 9999000.0,-9999.0,                 & !113-115
+                              -9999.0,-9999.0,-9999.0 ]                  !116-118
 
    ldasOutDict%validMinDbl(:) = [0.0d0, 0.0d0, 0.0d0, 0.0d0, 0.0d0, &                     !1-5
                                  -1000.0d0, -1.0d0, -1500.0d0, 0.0d0, 0.0d0, &            !6-10
@@ -1400,14 +1400,14 @@ subroutine initLdasDict(ldasOutDict,procId,diagFlag)
                                  0.0d0, 0.0d0, 0.0d0, 0.0d0, 0.0d0, &                     !81-85
                                  0.0d0, 0.0d0, 0.0d0, 0.0d0, -1000.0d0, &                 !86-90
                                  -5.0d0, 0.0d0, 0.0d0, 0.0d0, 0.0d0, &                    !91-95
-                                 0.0d0, 0.0d0, 0.0d0,&                                    !96-98
+                                 0.0d0, 0.0d0, 0.0d0,-100.0d0,-100.0d0,&                  !96-100
    !! NBNB Check these values
-                                 0.0d0, 0.0d0, 0.0d0, &                                   !99-101
-                                 0.0d0, 0.0d0, 0.0d0, &                                   !102-104
-                                 -1.0d2, 0.0d0, 0.0d0, &                                  !105-107
-                                 0.0d0, 0.0d0, 0.0d0, &                                   !108-110
-                                 0.0d0, -2.0d12, 0.0d0, &                                  !111-113
-                                 0.0d0, 0.0d0, 0.0d0 ]                                    !114-116
+                                 0.0d0, 0.0d0, 0.0d0, &                                   !101-103
+                                 0.0d0, 0.0d0, 0.0d0, &                                   !104-106
+                                 -1.0d2, 0.0d0, 0.0d0, &                                  !107-109
+                                 0.0d0, 0.0d0, 0.0d0, &                                   !110-112
+                                 0.0d0, -2.0d12, 0.0d0, &                                  !113-115
+                                 0.0d0, 0.0d0, 0.0d0 ]                                    !116-118
 
    ldasOutDict%validMaxDbl(:) = [100.0d0, 100.0d0, 1.0d0, 20.0d0, 20.0d0, &             !1-5
                                  3000.0d0, 1.0d0, 1500.0d0, 100.0d0, 1.0d0, &           !6-10
@@ -1428,14 +1428,14 @@ subroutine initLdasDict(ldasOutDict,procId,diagFlag)
                                  1000.0d0, 1000.0d0, 5000.0d0, 5000.0d0, 1000.0d0, &    !81-85
                                  1000.0d0, 1000.0d0, 1000.0d0, 1000.0d0, 1.0D+6, &      !86-90
                                  30000.0d0, 1.0d0, 1.0d0, 1.0d0, 400.0d0, &             !91-95
-                                 1.0d0, 1.0d0, 100.0d0,&                                !96-98
+                                 1.0d0, 1.0d0, 100.0d0,100000.0d0,100000.0d0,&          !96-100
    ! NBNB Check these values
-                                 1.0d0, 1.0d4, 1.0d0, &                                 !99-101
-                                 1.0d5, 1.0d4, 1.0d8, &                                 !102-104
-                                 1.0D2, 1.0D2, 1.0d5, &                                 !105-107
-                                 300.0d0, 1.0d4, 1.0d2, &                               !108-110
-                                 1.0d5, 0.0d0, 1.0d3, &                                 !111-113
-                                 1.0d6, 1.d5, 1.d5]                                     !114-116
+                                 1.0d0, 1.0d4, 1.0d0, &                                 !101-103
+                                 1.0d5, 1.0d4, 1.0d8, &                                 !104-106
+                                 1.0D2, 1.0D2, 1.0d5, &                                 !107-109
+                                 300.0d0, 1.0d4, 1.0d2, &                               !110-112
+                                 1.0d5, 0.0d0, 1.0d3, &                                 !113-115
+                                 1.0d6, 1.d5, 1.d5]                                     !116-118
 
    ! Loop through and calculate missing/fill/min/max values that will be placed
    ! into the NetCDF attributes after scale_factor/add_offset are applied.

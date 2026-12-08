@@ -314,13 +314,17 @@ subroutine output_chrt_NWM(domainId)
       ! to missing as this causes the model to crash.
       allocate(strFlowLocal(RT_DOMAIN(domainId)%NLINKS))
       allocate(velocityLocal(RT_DOMAIN(domainId)%NLINKS))
-      strFlowLocal = RT_DOMAIN(domainId)%QLINK(:,1)
-      velocityLocal = RT_DOMAIN(domainId)%velocity
+      if (RT_DOMAIN(domainId)%NLINKS > 0) then
+         strFlowLocal = RT_DOMAIN(domainId)%QLINK(:,1)
+         velocityLocal = RT_DOMAIN(domainId)%velocity
+      endif
       ! TML: Add qloss allocation and compute variable, only for channel
       ! option #2, where qloss is active (muskingum-cunge).
       if(nlst(domainId)%channel_option == 2 .and. nlst(domainId)%channel_loss_option > 0) then
          allocate(qlossLocal(RT_DOMAIN(domainId)%NLINKS))
-         qlossLocal = RT_DOMAIN(domainId)%qloss !TML temp fix to test code
+         if (RT_DOMAIN(domainId)%NLINKS > 0) then
+            qlossLocal = RT_DOMAIN(domainId)%qloss !TML temp fix to test code
+         endif
       endif
 
       ! Loop through all the local links on this processor. For lake_type
@@ -1221,7 +1225,7 @@ subroutine output_NoahMP_NWM(outDir,iGrid,output_timestep,itime,startdate,date,i
                              1,1,1,1,1,1,1,1,1,1,& !61-70
                              1,1,1,1,1,1,1,1,1,1,& !71-80
                              1,1,1,1,1,1,1,1,1,1,& !81-90
-                             1,1,1,1,1,1,1,1,&     !91-98
+                             1,1,1,1,1,1,1,1,1,1,&     !91-98
                              1,1,1,&               !99-101
                              1,1,1,&               !102-104
                              1,1,1,&               !105-107
@@ -1240,7 +1244,7 @@ subroutine output_NoahMP_NWM(outDir,iGrid,output_timestep,itime,startdate,date,i
                              0,0,1,1,1,1,1,1,0,1,& !61-70
                              0,0,0,0,0,0,0,0,0,0,& !71-80
                              0,0,0,0,0,0,0,0,0,1,& !81-90
-                             0,1,1,0,1,0,0,1,&     !91-98
+                             0,1,1,0,1,0,0,1,0,0,&     !91-98
                              0,0,0,&               !99-101
                              0,0,0,&               !102-104
                              0,0,0,&               !105-107
@@ -1259,7 +1263,7 @@ subroutine output_NoahMP_NWM(outDir,iGrid,output_timestep,itime,startdate,date,i
                              0,0,0,1,1,0,0,1,0,0,& !61-70
                              0,0,0,0,0,0,0,0,0,0,& !71-80
                              0,0,0,0,0,0,0,0,0,1,& !81-90
-                             0,0,1,0,1,0,0,0,&     !91-98
+                             0,0,1,0,1,0,0,0,0,0,&     !91-98
                              0,0,0,&               !99-101
                              0,0,0,&               !102-104
                              0,0,0,&               !105-107
@@ -1278,7 +1282,7 @@ subroutine output_NoahMP_NWM(outDir,iGrid,output_timestep,itime,startdate,date,i
                              0,0,1,1,1,0,1,1,0,1,& !61-70
                              0,0,0,0,0,0,0,0,0,0,& !71-80
                              0,0,0,0,0,0,0,0,0,1,& !81-90
-                             1,1,1,0,1,0,0,0,&     !91-98
+                             1,1,1,0,1,0,0,0,1,1,&     !91-98
                              0,0,0,&               !99-101
                              0,0,0,&               !102-104
                              0,0,0,&               !105-107
@@ -1297,7 +1301,7 @@ subroutine output_NoahMP_NWM(outDir,iGrid,output_timestep,itime,startdate,date,i
                              0,0,0,0,1,0,0,0,0,1,& !61-70
                              0,0,0,0,0,0,0,0,0,0,& !71-80
                              0,0,0,0,0,0,0,0,0,1,& !81-90
-                             1,0,1,1,0,0,0,0,&     !91-98
+                             1,0,1,1,0,0,0,0,1,1,&     !91-98
                              0,0,0,&               !99-101
                              0,0,0,&               !102-104
                              0,0,0,&               !105-107
@@ -1316,7 +1320,7 @@ subroutine output_NoahMP_NWM(outDir,iGrid,output_timestep,itime,startdate,date,i
                              1,0,1,1,1,1,0,1,1,1,& !61-70
                              0,0,0,0,0,0,0,0,0,0,& !71-80
                              0,0,0,0,0,0,0,0,0,1,& !81-90
-                             0,0,0,0,0,1,1,1,&     !91-98
+                             0,0,0,0,0,1,1,1,1,1,&     !91-98
                              0,0,0,&               !99-101
                              0,0,0,&               !102-104
                              0,0,0,&               !105-107
@@ -1335,7 +1339,7 @@ subroutine output_NoahMP_NWM(outDir,iGrid,output_timestep,itime,startdate,date,i
                              1,0,1,1,1,1,1,1,1,1,& !61-70
                              0,0,0,0,0,0,0,0,0,0,& !71-80
                              0,0,0,0,0,0,0,0,0,1,& !81-90
-                             1,1,1,1,1,1,1,1,&     !91-98
+                             1,1,1,1,1,1,1,1,1,1,&     !91-98
                              0,0,0,&               !99-101
                              0,0,0,&               !102-104
                              0,0,0,&               !105-107
@@ -1348,17 +1352,23 @@ subroutine output_NoahMP_NWM(outDir,iGrid,output_timestep,itime,startdate,date,i
 
    ! ! If crocus is off, these should not be outputted
    if (noah_lsm%crocus_opt == 0) then
-      fileMeta%outFlag(101) = 0
-      fileMeta%outFlag(102) = 0
       fileMeta%outFlag(103) = 0
       fileMeta%outFlag(104) = 0
-      fileMeta%outFlag(108) = 0
-      fileMeta%outFlag(109) = 0
+      fileMeta%outFlag(105) = 0
+      fileMeta%outFlag(106) = 0
+      fileMeta%outFlag(110) = 0
       fileMeta%outFlag(111) = 0
-      fileMeta%outFlag(114) = 0
-      fileMeta%outFlag(115) = 0
+      fileMeta%outFlag(113) = 0
       fileMeta%outFlag(116) = 0
+      fileMeta%outFlag(117) = 0
+      fileMeta%outFlag(118) = 0
       fileMeta%numVars = numLdasVars_crocus_off ! 98
+   end if
+
+   ! MODFLOW drain variables are only outputted when built with MODFLOW coupling
+   if (.not. noah_lsm%modflow_opt) then
+      fileMeta%outFlag(99) = 0
+      fileMeta%outFlag(100) = 0
    end if
 
    ! call the GetModelConfigType function
@@ -3365,7 +3375,7 @@ subroutine output_chrtout_grd_NWM(domainId,iGrid)
       do iTmp2=1,fileMeta%nCrsCharAtts
          if(trim(fileMeta%crsCharAttNames(iTmp2)) .eq. 'esri_pe_string') then
             iret = nf90_put_att(ftn,indexVarId,trim(fileMeta%crsCharAttNames(iTmp2)),trim(fileMeta%crsCharAttVals(iTmp2)))
-            call nwmCheck(diagFlag,iret,'ERROR: Unable to place esri_pe_string attribute into '//trim(fileMeta%varNames(iTmp)))
+            call nwmCheck(diagFlag,iret,'ERROR: Unable to place esri_pe_string attribute into index variable')
          endif
       end do
       ! Define compression for meta-variables only if io_form_outputs is set to 1.
@@ -5155,6 +5165,7 @@ subroutine output_gw_NWM(domainId,iGrid)
          allocate(g_z_gwsubbas(1))
          allocate(g_basnsInd(1))
       endif
+      g_qloss_gwsubbas = 0.0
 
       if(nlst(domainId)%UDMP_OPT .eq. 1) then
          ! This is ONLY for NWM configuration with NHD channel routing. NCAR
@@ -5196,6 +5207,7 @@ subroutine output_gw_NWM(domainId,iGrid)
       !ADCHANGE: Note units conversion from m3 to m3/s for UPDMP=1 only
       g_qin_gwsubbas = rt_domain(domainId)%qin_gwsubbas/nlst(domainId)%DT
       g_qout_gwsubbas = rt_domain(domainId)%qout_gwsubbas
+      g_qloss_gwsubbas = 0.0
       g_z_gwsubbas = rt_domain(domainId)%z_gwsubbas
       !ADCHANGE: Note units conversion from m to mm for UPDMP=1 only
       if(nlst(domainId)%UDMP_OPT .eq. 1) g_z_gwsubbas = g_z_gwsubbas * 1000.

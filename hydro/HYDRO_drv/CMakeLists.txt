@@ -14,4 +14,3 @@ target_link_libraries(hydro_driver PUBLIC
 if(WRF_HYDRO_NUDGING STREQUAL "1")
         target_link_libraries(hydro_driver PUBLIC hydro_nudging)
 endif()
-

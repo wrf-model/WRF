@@ -3230,7 +3230,9 @@ end subroutine read_hydro_forcing_mpp1
 
   end subroutine READSNOW_FORC_mpp
 
-  subroutine read_ldasout(olddate,hgrid, indir, dt,ix,jx,infxsrt,soldrain)
+  subroutine read_ldasout(olddate,hgrid, indir, dt,ix,jx,infxsrt,soldrain,moddrain)
+      ! moddrain is optional, and MODDRAIN is read non-fatally: only LDASOUT files from
+      ! MODFLOW-coupled runs have it (outFlag(99) is 0 otherwise), so it is 0 when missing.
 
       implicit none
       logical :: fexist
@@ -3239,7 +3241,8 @@ end subroutine read_hydro_forcing_mpp1
       character(len=19) :: outdate
       character(len=256) :: inflnm, inflnm2
       real :: dt
-      real, dimension(ix,jx):: infxsrt,infxsrt2,soldrain,soldrain2
+      real, dimension(ix,jx):: infxsrt,infxsrt2,soldrain,soldrain2,moddrain2
+      real, dimension(ix,jx), optional :: moddrain
       integer :: ncid, ierr
       character(len=256) :: units
 #ifdef MPP_LAND
@@ -3294,6 +3297,15 @@ end subroutine read_hydro_forcing_mpp1
            call get_2d_netcdf("UGDRNOFF",    ncid, gArr, units, global_nx, global_ny, .TRUE., ierr)
         endif
         call decompose_data_real (gArr,soldrain)
+
+        if (present(moddrain)) then
+           if(my_id .eq. io_id) then
+              gArr = 0.   ! else a missing MODDRAIN would leave UGDRNOFF in gArr
+              call get_2d_netcdf("MODDRAIN",    ncid, gArr, units, global_nx, global_ny, .FALSE., ierr)
+           endif
+           call decompose_data_real (gArr,moddrain)
+        endif
+
         if(my_id .eq. io_id) then
             ierr = nf90_close(ncid)
         endif
@@ -3301,6 +3313,10 @@ end subroutine read_hydro_forcing_mpp1
         ierr = nf90_open(trim(inflnm), NF90_NOWRITE, ncid)
         call get_2d_netcdf("SFCRNOFF",    ncid, infxsrt, units,  ix, jx, .TRUE., ierr)
         call get_2d_netcdf("UGDRNOFF",    ncid, soldrain, units,  ix, jx, .TRUE., ierr)
+        if (present(moddrain)) then
+           moddrain = 0.
+           call get_2d_netcdf("MODDRAIN",    ncid, moddrain, units,  ix, jx, .FALSE., ierr)
+        endif
         ierr = nf90_close(ncid)
 #endif
 !       read file2
@@ -3314,6 +3330,15 @@ end subroutine read_hydro_forcing_mpp1
            call get_2d_netcdf("UGDRNOFF",    ncid, gArr, units, global_nx, global_ny, .TRUE., ierr)
         endif
         call decompose_data_real (gArr,soldrain2)
+
+        if (present(moddrain)) then
+           if(my_id .eq. io_id) then
+              gArr = 0.
+              call get_2d_netcdf("MODDRAIN",    ncid, gArr, units, global_nx, global_ny, .FALSE., ierr)
+           endif
+           call decompose_data_real (gArr,moddrain2)
+        endif
+
         if(my_id .eq. io_id) then
            ierr = nf90_close(ncid)
         endif
@@ -3321,17 +3346,23 @@ end subroutine read_hydro_forcing_mpp1
         ierr = nf90_open(trim(inflnm2), NF90_NOWRITE, ncid)
         call get_2d_netcdf("SFCRNOFF",    ncid, infxsrt2, units,  ix, jx, .TRUE., ierr)
         call get_2d_netcdf("UGDRNOFF",    ncid, soldrain2, units,  ix, jx, .TRUE., ierr)
+        if (present(moddrain)) then
+           moddrain2 = 0.
+           call get_2d_netcdf("MODDRAIN",    ncid, moddrain2, units,  ix, jx, .FALSE., ierr)
+        endif
         ierr = nf90_close(ncid)
 #endif
 
         infxsrt = infxsrt2 - infxsrt
         soldrain = soldrain2 - soldrain
+        if (present(moddrain)) moddrain = moddrain2 - moddrain
 
    end subroutine read_ldasout
 
 !temporary for Noah model
 
-  subroutine read_ldasout_seq(olddate,hgrid, indir, dt,ix,jx,infxsrt,soldrain)
+  subroutine read_ldasout_seq(olddate,hgrid, indir, dt,ix,jx,infxsrt,soldrain,moddrain)
+      ! Same arguments as read_ldasout; see there for moddrain
       implicit none
       logical :: fexist
       integer :: ix,jx
@@ -3339,7 +3370,8 @@ end subroutine read_hydro_forcing_mpp1
       character(len=19) :: outdate
       character(len=256) :: inflnm, inflnm2
       real :: dt
-      real, dimension(ix,jx):: infxsrt,infxsrt2,soldrain,soldrain2
+      real, dimension(ix,jx):: infxsrt,infxsrt2,soldrain,soldrain2,moddrain2
+      real, dimension(ix,jx), optional :: moddrain
       integer :: ncid, ierr
       character(len=256) :: units
 
@@ -3384,27 +3416,36 @@ end subroutine read_hydro_forcing_mpp1
         ierr = nf90_open(trim(inflnm), NF90_NOWRITE, ncid)
         call get_2d_netcdf("SFCRNOFF",    ncid, infxsrt, units,  ix, jx, .TRUE., ierr)
         call get_2d_netcdf("UGDRNOFF",    ncid, soldrain, units,  ix, jx, .TRUE., ierr)
+        if (present(moddrain)) then
+           moddrain = 0.
+           call get_2d_netcdf("MODDRAIN",    ncid, moddrain, units,  ix, jx, .FALSE., ierr)
+        endif
         ierr = nf90_close(ncid)
 !       read file2
         ierr = nf90_open(trim(inflnm2), NF90_NOWRITE, ncid)
         call get_2d_netcdf("SFCRNOFF",    ncid, infxsrt2, units,  ix, jx, .TRUE., ierr)
         call get_2d_netcdf("UGDRNOFF",    ncid, soldrain2, units,  ix, jx, .TRUE., ierr)
+        if (present(moddrain)) then
+           moddrain2 = 0.
+           call get_2d_netcdf("MODDRAIN",    ncid, moddrain2, units,  ix, jx, .FALSE., ierr)
+        endif
         ierr = nf90_close(ncid)
 
         infxsrt = infxsrt2 - infxsrt
         soldrain = soldrain2 - soldrain
+        if (present(moddrain)) moddrain = moddrain2 - moddrain
 
    end subroutine read_ldasout_seq
 end module module_lsm_forcing
 
-     subroutine read_forc_ldasout(olddate,hgrid, indir, dt,ix,jx,infxsrt,soldrain)
+     subroutine read_forc_ldasout(olddate,hgrid, indir, dt,ix,jx,infxsrt,soldrain,moddrain)
       use module_lsm_forcing, only: read_ldasout
       implicit none
       integer :: ix,jx
       character(len=*) :: olddate,hgrid,indir
       real :: dt
-      real, dimension(ix,jx):: infxsrt,soldrain
-      call read_ldasout(olddate,hgrid, indir, dt,ix,jx,infxsrt,soldrain)
+      real, dimension(ix,jx):: infxsrt,soldrain,moddrain
+      call read_ldasout(olddate,hgrid, indir, dt,ix,jx,infxsrt,soldrain,moddrain)
     end subroutine read_forc_ldasout
 
     subroutine read_forc_ldasout_seq(olddate,hgrid, indir, dt,ix,jx,infxsrt,soldrain)

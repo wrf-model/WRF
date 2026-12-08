@@ -1747,7 +1747,8 @@ contains
 
 #ifdef MPP_LAND
             endif
-            call mpp_land_bcast_real(leng,RT_DOMAIN(did)%OV_ROUGH)
+            ! Broadcast only as many values as OV_ROUGH holds: leng (100) overran ov_rough(50) on non-IO ranks
+            call mpp_land_bcast_real(size(RT_DOMAIN(did)%OV_ROUGH),RT_DOMAIN(did)%OV_ROUGH)
             call mpp_land_bcast_real(leng,xdum1)
             call mpp_land_bcast_real(leng,MAXSMC)
             call mpp_land_bcast_real(leng,refsmc)

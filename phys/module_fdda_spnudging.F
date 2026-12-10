@@ -157,7 +157,7 @@ CONTAINS
 
    REAL, INTENT(IN)    :: guv, gt ,gph, gq
 
-   INTEGER             :: its,ite, jts,jte,ij
+   INTEGER             :: its,ite, jts,jte
    INTEGER             :: i, j, k, itsu, jtsv, itf, jtf, ktf, i0, k0, j0
    REAL                :: xtime_old, xtime_new, coef, val_analysis
    INTEGER             :: kpbl, dbg_level
@@ -172,19 +172,19 @@ CONTAINS
 
 #if  ! ( NMM_CORE == 1 )
 
-      DO ij = 1 , num_tiles
-          its=i_start(ij)
-          ite=i_end(ij)
-          jts=j_start(ij)
-          jte=j_end(ij)
-      ENDDO
+!     spectral_nudging is called once per patch, from outside any OpenMP
+!     parallel region, and the transposes and FFT filters below work on
+!     the whole patch.  Every loop in this routine therefore covers the
+!     whole patch, i.e. the union of the tiles (the single tile when
+!     num_tiles = 1).
+      its=MINVAL(i_start)
+      ite=MAXVAL(i_end)
+      jts=MINVAL(j_start)
+      jte=MAXVAL(j_end)
 !GMM default values for vertical coefficients, set here
    wpbl(:,:,:,:) = 1.0
    wzfac(:,:) = 1.0
 
- !$OMP PARALLEL DO   &
- !$OMP PRIVATE ( ij, i,j,k ) ! only for part of the calculation.
- DO ij = 1 , num_tiles
      DO j = jts, jte
      DO k = kts, kte
      DO i = its, ite
@@ -196,19 +196,14 @@ CONTAINS
      ENDDO
      ENDDO
      ENDDO
- ENDDO
- !$OMP END PARALLEL DO
 
  actual_end_fdda_min = end_fdda_hour*60.0
  IF( if_ramping == 1 .AND. dtramp_min > 0.0 ) &
        actual_end_fdda_min = end_fdda_hour*60.0 + ABS(dtramp_min)
  IF( xtime > actual_end_fdda_min ) RETURN
 
- !$OMP PARALLEL DO   &
- !$OMP PRIVATE ( ij, i,j,k ) ! only for part of the calculation. 
  !GMM Transpose and filtering needs to be done on patch
  
- DO ij = 1 , num_tiles
 
 !  actual_end_fdda_min = end_fdda_hour*60.0
 !  IF( if_ramping == 1 .AND. dtramp_min > 0.0 ) &
@@ -568,8 +563,6 @@ CONTAINS
 
    ENDIF                                                  
 
-   ENDDO
-   !$OMP END PARALLEL DO
 
 !
 ! Compute 3-D nudging tendencies for u, v
@@ -584,9 +577,6 @@ CONTAINS
 
 IF(guv > 0. ) then
 
- !$OMP PARALLEL DO   &
- !$OMP PRIVATE ( ij, i,j,k )
- DO ij = 1 , num_tiles
 
    DO j=jts,jte
    DO k=kts,ktf
@@ -599,8 +589,6 @@ IF(guv > 0. ) then
    ENDDO
    ENDDO
  
- ENDDO
- !$OMP END PARALLEL DO
 
 !Filter
 
@@ -636,9 +624,6 @@ IF(guv > 0. ) then
 
 ! Calculate tendency
 
- !$OMP PARALLEL DO   &
- !$OMP PRIVATE ( ij, i,j,k )
- DO ij = 1 , num_tiles
 
    DO j=jts,jte
    DO k=kts,ktf
@@ -665,8 +650,6 @@ IF(guv > 0. ) then
    ENDDO
    ENDDO
 
- ENDDO
- !$OMP END PARALLEL DO
 
 !
 ! Filter
@@ -701,9 +684,6 @@ IF(guv > 0. ) then
 
 ! Calculate tendency
 
- !$OMP PARALLEL DO   &
- !$OMP PRIVATE ( ij, i,j,k )
- DO ij = 1 , num_tiles
 
    DO j=jts,jte
    DO k=kts,ktf
@@ -714,16 +694,11 @@ IF(guv > 0. ) then
    ENDDO
    ENDDO
 
- ENDDO
- !$OMP END PARALLEL DO
 
 ENDIF
 
 IF(gt > 0. ) then
 
- !$OMP PARALLEL DO   &
- !$OMP PRIVATE ( ij, i,j,k )
- DO ij = 1 , num_tiles
 
    DO j=jts,jte
    DO k=kts,ktf
@@ -736,8 +711,6 @@ IF(gt > 0. ) then
    ENDDO
    ENDDO
 
- ENDDO
- !$OMP END PARALLEL DO
 
 !Filter
 
@@ -773,9 +746,6 @@ IF(gt > 0. ) then
 
 ! Calculate tendency
 
- !$OMP PARALLEL DO   &
- !$OMP PRIVATE ( ij, i,j,k )
- DO ij = 1 , num_tiles
 
    DO j=jts,jte
    DO k=kts,ktf
@@ -786,16 +756,11 @@ IF(gt > 0. ) then
    ENDDO
    ENDDO
 
- ENDDO
- !$OMP END PARALLEL DO
 
 ENDIF
 
 IF(gph > 0. ) then
 
- !$OMP PARALLEL DO   &
- !$OMP PRIVATE ( ij, i,j,k )
- DO ij = 1 , num_tiles
 
    DO j=jts,jte
    DO k=kts,kte
@@ -808,8 +773,6 @@ IF(gph > 0. ) then
    ENDDO
    ENDDO
 
- ENDDO
- !$OMP END PARALLEL DO
 
 !Filter
 
@@ -845,9 +808,6 @@ IF(gph > 0. ) then
 
 ! Calculate tendency
 
- !$OMP PARALLEL DO   &
- !$OMP PRIVATE ( ij, i,j,k )
- DO ij = 1 , num_tiles
 
    DO j=jts,jte
    DO k=kts,kte
@@ -858,17 +818,12 @@ IF(gph > 0. ) then
    ENDDO
    ENDDO
 
- ENDDO
- !$OMP END PARALLEL DO
 
 ENDIF
 
 
 IF(gq > 0. ) then
 
- !$OMP PARALLEL DO   &
- !$OMP PRIVATE ( ij, i,j,k )
- DO ij = 1 , num_tiles
 
    DO j=jts,jte
    DO k=kts,kte
@@ -881,8 +836,6 @@ IF(gq > 0. ) then
    ENDDO
    ENDDO
 
- ENDDO
- !$OMP END PARALLEL DO
 
 !Filter
 
@@ -918,9 +871,6 @@ IF(gq > 0. ) then
 
 ! Calculate tendency
 
- !$OMP PARALLEL DO   &
- !$OMP PRIVATE ( ij, i,j,k )
- DO ij = 1 , num_tiles
 
    DO j=jts,jte
    DO k=kts,kte
@@ -931,8 +881,6 @@ IF(gq > 0. ) then
    ENDDO
    ENDDO
 
- ENDDO
- !$OMP END PARALLEL DO
 
 ENDIF
 

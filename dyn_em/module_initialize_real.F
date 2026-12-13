@@ -938,13 +938,18 @@ integer::oops1,oops2
          END IF
 
          !  SHVC: smoothed terrain for the vertical coordinate. For hybrid_opt /= 4, ht_smth = ht.
-         !  shvc_terrain_opt = 1: HGT_M_SMTH from the met_em files (smoothed in WPS geogrid, which
-         !                        also uses the terrain outside of the domain near the boundaries).
-         !  shvc_terrain_opt = 2: built here from the final ht (after smooth_cg_topo and the
+         !  shvc_terrain_opt = 1: built here from the final ht (after smooth_cg_topo and the
          !                        polar filter) with shvc_smooth_passes passes of the 1-2-1 smoother.
+         !  shvc_terrain_opt = 2: HGT_M_SMTH from the met_em files (smoothed in WPS geogrid, which
+         !                        also uses the terrain outside of the domain near the boundaries).
 
          IF ( config_flags%hybrid_opt .EQ. 4 ) THEN
             IF      ( config_flags%shvc_terrain_opt .EQ. 1 ) THEN
+               CALL smooth_terrain_shvc ( grid%ht , grid%ht_smth , config_flags%shvc_smooth_passes , grid%domdesc , &
+                                          ids , ide , jds , jde , &
+                                          ims , ime , jms , jme , &
+                                          ips , ipe , jps , jpe )
+            ELSE IF ( config_flags%shvc_terrain_opt .EQ. 2 ) THEN
                max_ht      = 0.
                max_ht_smth = 0.
                DO j = jts, MIN(jte,jde-1)
@@ -957,13 +962,8 @@ integer::oops1,oops2
                max_ht      = wrf_dm_max_real ( max_ht )
                max_ht_smth = wrf_dm_max_real ( max_ht_smth )
                IF ( ( max_ht_smth .EQ. 0. ) .AND. ( max_ht .GT. 0. ) ) THEN
-                  CALL wrf_error_fatal ( 'shvc_terrain_opt = 1 requires HGT_M_SMTH in the met_em files (or set shvc_terrain_opt = 2)' )
+                  CALL wrf_error_fatal ( 'shvc_terrain_opt = 2 requires HGT_M_SMTH in the met_em files (or set shvc_terrain_opt = 1)' )
                END IF
-            ELSE IF ( config_flags%shvc_terrain_opt .EQ. 2 ) THEN
-               CALL smooth_terrain_shvc ( grid%ht , grid%ht_smth , config_flags%shvc_smooth_passes , grid%domdesc , &
-                                          ids , ide , jds , jde , &
-                                          ims , ime , jms , jme , &
-                                          ips , ipe , jps , jpe )
             ELSE
                WRITE ( a_message,* ) 'shvc_terrain_opt must be 1 or 2, got ', config_flags%shvc_terrain_opt
                CALL wrf_error_fatal ( a_message )

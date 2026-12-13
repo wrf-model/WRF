@@ -569,6 +569,18 @@
       CALL wrf_error_fatal(TRIM(wrf_err_message))
    ENDIF
 
+!  Without SHVC (hybrid_opt /= 4), e.g. input from ideal.exe or older real.exe,
+!  reduce the SHVC fields to the standard hybrid coordinate.
+
+   IF ( config_flags%hybrid_opt .NE. 4 ) THEN
+      grid%c5h = grid%c1h
+      grid%c5f = grid%c1f
+      grid%c6h = grid%c3h
+      grid%c6f = grid%c3f
+      grid%mub_b = grid%mub
+      grid%mub_p = 0.
+   END IF
+
    IF ( .NOT. config_flags%restart .AND. &
         (( config_flags%input_from_hires ) .OR. ( config_flags%input_from_file ))) THEN
 
@@ -594,6 +606,10 @@
             grid%c2h(k) = 0.
             grid%c3h(k) = grid%znu(k)
             grid%c4h(k) = 0.
+            grid%c5f(k) = grid%c1f(k)
+            grid%c6f(k) = grid%c3f(k)
+            grid%c5h(k) = grid%c1h(k)
+            grid%c6h(k) = grid%c3h(k)
          END DO
       END IF
 
@@ -624,7 +640,11 @@
             !  p_strat (pressure at top of isothermal layer), A_strat (lapse rate in
             !  stratosphere above isothermal layer)
             p_surf = p00 * EXP ( -t00/a + ( (t00/a)**2 - 2.*g*grid%ht(i,j)/a/r_d ) **0.5 )
-            p_surf_smth = p00 * EXP ( -t00/a + ( (t00/a)**2 - 2.*g*grid%ht_smth(i,j)/a/r_d ) **0.5 )
+            IF ( config_flags%hybrid_opt == 4 ) THEN
+               p_surf_smth = p00 * EXP ( -t00/a + ( (t00/a)**2 - 2.*g*grid%ht_smth(i,j)/a/r_d ) **0.5 )
+            ELSE
+               p_surf_smth = p_surf
+            END IF
             DO k = 1, kte-1
                grid%pb(i,k,j) = grid%c3h(k)*(p_surf_smth-grid%p_top) + grid%c4h(k) + grid%c6h(k)*(p_surf-p_surf_smth) + grid%p_top
                temp = MAX ( tiso, t00 + A*LOG(grid%pb(i,k,j)/p00) )
@@ -638,14 +658,14 @@
             grid%MUB(i,j) = p_surf - grid%p_top
 
             ! Initialize mub_b and mub_p based on hybrid_opt
-            IF ( config_flags%hybrid_opt == 2 ) THEN
-               ! For hybrid_opt=2: mub_b = mub, mub_p = 0 (backward compatibility)
-               grid%MUB_b(i,j) = grid%MUB(i,j)
-               grid%MUB_p(i,j) = 0.0
-            ELSE IF ( config_flags%hybrid_opt == 4 ) THEN
+            IF ( config_flags%hybrid_opt == 4 ) THEN
                ! For hybrid_opt=4: decompose mub into smooth and perturbation components
                grid%MUB_b(i,j) = p_surf_smth - grid%p_top
                grid%MUB_p(i,j) = grid%MUB(i,j) - grid%MUB_b(i,j)
+            ELSE
+               ! Otherwise: mub_b = mub, mub_p = 0 (standard hybrid coordinate)
+               grid%MUB_b(i,j) = grid%MUB(i,j)
+               grid%MUB_p(i,j) = 0.0
             END IF
             !  Integrate base geopotential, starting at terrain elevation.  This assures that
             !  the base state is in exact hydrostatic balance with respect to the model equations.
@@ -877,7 +897,11 @@
        DO j=jts,min(jte,jde-1)
           DO i=its,min(ite,ide-1)
              p_surf = p00 * EXP ( -t00/a + ( (t00/a)**2 - 2.*g*grid%ht(i,j)/a/r_d ) **0.5 )
-             p_surf_smth = p00 * EXP ( -t00/a + ( (t00/a)**2 - 2.*g*grid%ht_smth(i,j)/a/r_d ) **0.5 )
+             IF ( config_flags%hybrid_opt == 4 ) THEN
+                p_surf_smth = p00 * EXP ( -t00/a + ( (t00/a)**2 - 2.*g*grid%ht_smth(i,j)/a/r_d ) **0.5 )
+             ELSE
+                p_surf_smth = p_surf
+             END IF
              grid%p_hyd_w(i,1,j) = grid%p(i,1,j) + grid%c3f(1)*(p_surf_smth - grid%p_top) + grid%c4f(1) + grid%c6f(1)*(p_surf-p_surf_smth) + grid%p_top
              DO k=kts+1,kte
                 grid%p_hyd_w(i,k,j) = ( 2.*(grid%p(i,k-1,j)+grid%pb(i,k-1,j)) - grid%p_hyd_w(i,k-1,j) )

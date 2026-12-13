@@ -1559,7 +1559,7 @@ CONTAINS
 !------------------------------------------------------------------------
    SUBROUTINE spec_bdytend_perturb   ( field_tend,                   &
                                        field_tend_perturb,           &
-                                       mu_2, mub, c1, c2,            &
+                                       mu_2, mub, mub_p, c1, c2, c5, &
                                        variable_in,                  &
                                        msf, config_flags,            &
                                        spec_bdy_width, spec_zone,    &
@@ -1587,9 +1587,9 @@ CONTAINS
       REAL,  DIMENSION( ims:ime , kms:kme       , jms:jme ), INTENT(INOUT  ) :: field_tend
       REAL,  DIMENSION( ims:ime , kms:kme_stoch , jms:jme ), INTENT(IN   )   :: field_tend_perturb
       REAL,  DIMENSION( ims:ime ,                 jms:jme ), INTENT(IN   )   :: mu_2
-      REAL,  DIMENSION( ims:ime ,                 jms:jme ), INTENT(IN   )   :: mub
+      REAL,  DIMENSION( ims:ime ,                 jms:jme ), INTENT(IN   )   :: mub, mub_p
       REAL,  DIMENSION( ims:ime ,                 jms:jme ), INTENT(IN   )   :: msf
-      REAL,  DIMENSION(           kms:kme                 ), INTENT(IN   )   :: c1, c2
+      REAL,  DIMENSION(           kms:kme                 ), INTENT(IN   )   :: c1, c2, c5
    
       TYPE( grid_config_rec_type ) config_flags
 
@@ -1632,17 +1632,19 @@ CONTAINS
             IF (variable == 't') THEN
               field_tend(i,k,j) = field_tend(i,k,j) + &
                                   field_tend_perturb(i,min(k,kme_stoch),j) * &
-                                  ((c1(k)*mu_2(i,j))+(c1(k)*mub(i,j)+c2(k)))
+                                  ((c1(k)*mu_2(i,j))+(c1(k)*(mub(i,j)-mub_p(i,j))+c2(k)+c5(k)*mub_p(i,j)))
             ENDIF
             IF (variable == 'u') THEN
               field_tend(i,k,j) = field_tend(i,k,j) + &
                                   field_tend_perturb(i,min(k,kme_stoch),j) * &
-                                  0.5*((c1(k)*mu_2(i,j))+(c1(k)*mu_2(i-1,j)) + (c1(k)*mub(i,j)+c2(k))+(c1(k)*mub(i-1,j)+c2(k))) / msf(i,j)
+                                  0.5*((c1(k)*mu_2(i,j))+(c1(k)*mu_2(i-1,j)) + (c1(k)*(mub(i  ,j)-mub_p(i  ,j))+c2(k)+c5(k)*mub_p(i  ,j))   &
+                                                                             + (c1(k)*(mub(i-1,j)-mub_p(i-1,j))+c2(k)+c5(k)*mub_p(i-1,j))) / msf(i,j)
             ENDIF
             IF (variable == 'v') THEN
               field_tend(i,k,j) = field_tend(i,k,j) + &
                                   field_tend_perturb(i,min(k,kme_stoch),j) * &
-                                  0.5*((c1(k)*mu_2(i,j))+(c1(k)*mu_2(i,j-1)) + (c1(k)*mub(i,j)+c2(k))+(c1(k)*mub(i,j-1)+c2(k))) / msf(i,j)
+                                  0.5*((c1(k)*mu_2(i,j))+(c1(k)*mu_2(i,j-1)) + (c1(k)*(mub(i,j  )-mub_p(i,j  ))+c2(k)+c5(k)*mub_p(i,j  ))         &
+                                                                             + (c1(k)*(mub(i,j-1)-mub_p(i,j-1))+c2(k)+c5(k)*mub_p(i,j-1))) / msf(i,j)
             ENDIF
             ENDDO
           ENDDO
@@ -1660,15 +1662,17 @@ CONTAINS
             DO i = max(its,b_limit+ibs), min(itf,ibe-b_limit)
             IF (variable == 't') THEN
               field_tend(i,k,j) = field_tend(i,k,j) + &
-                                  field_tend_perturb(i,min(k,kme_stoch),j) * ((c1(k)*mu_2(i,j))+(c1(k)*mub(i,j)+c2(k)))
+                                  field_tend_perturb(i,min(k,kme_stoch),j) * ((c1(k)*mu_2(i,j))+(c1(k)*(mub(i,j)-mub_p(i,j))+c2(k)+c5(k)*mub_p(i,j)))
             ENDIF
             IF (variable == 'u') THEN
               field_tend(i,k,j) = field_tend(i,k,j) + &
-                                  field_tend_perturb(i,min(k,kme_stoch),j) * 0.5*((c1(k)*mu_2(i,j))+(c1(k)*mu_2(i-1,j)) + (c1(k)*mub(i,j)+c2(k))+(c1(k)*mub(i-1,j)+c2(k))) / msf(i,j)
+                                  field_tend_perturb(i,min(k,kme_stoch),j) * 0.5*((c1(k)*mu_2(i,j))+(c1(k)*mu_2(i-1,j)) + (c1(k)*(mub(i  ,j)-mub_p(i  ,j))+c2(k)+c5(k)*mub_p(i  ,j))   &
+                                                                                                                        + (c1(k)*(mub(i-1,j)-mub_p(i-1,j))+c2(k)+c5(k)*mub_p(i-1,j))) / msf(i,j)
             ENDIF
             IF (variable == 'v') THEN
               field_tend(i,k,j) = field_tend(i,k,j) + &
-                                  field_tend_perturb(i,min(k,kme_stoch),j) * 0.5*((c1(k)*mu_2(i,j))+(c1(k)*mu_2(i,j-1)) + (c1(k)*mub(i,j)+c2(k))+(c1(k)*mub(i,j-1)+c2(k))) / msf(i,j)
+                                  field_tend_perturb(i,min(k,kme_stoch),j) * 0.5*((c1(k)*mu_2(i,j))+(c1(k)*mu_2(i,j-1)) + (c1(k)*(mub(i,j  )-mub_p(i,j  ))+c2(k)+c5(k)*mub_p(i,j  ))   &
+                                                                                                                        + (c1(k)*(mub(i,j-1)-mub_p(i,j-1))+c2(k)+c5(k)*mub_p(i,j-1))) / msf(i,j)
             ENDIF
      ENDDO
           ENDDO
@@ -1684,15 +1688,17 @@ CONTAINS
             DO j = max(jts,b_dist+jbs+1), min(jtf,jbe-b_dist-1)
             IF (variable == 't') THEN
               field_tend(i,k,j) = field_tend(i,k,j) + &
-                                  field_tend_perturb(i,min(k,kme_stoch),j) * ((c1(k)*mu_2(i,j))+(c1(k)*mub(i,j)+c2(k)))
+                                  field_tend_perturb(i,min(k,kme_stoch),j) * ((c1(k)*mu_2(i,j))+(c1(k)*(mub(i,j)-mub_p(i,j))+c2(k)+c5(k)*mub_p(i,j)))
             ENDIF
             IF (variable == 'u') THEN
               field_tend(i,k,j) = field_tend(i,k,j) + &
-                                  field_tend_perturb(i,min(k,kme_stoch),j) * 0.5*((c1(k)*mu_2(i,j))+(c1(k)*mu_2(i-1,j)) + (c1(k)*mub(i,j)+c2(k))+(c1(k)*mub(i-1,j)+c2(k))) / msf(i,j)
+                                  field_tend_perturb(i,min(k,kme_stoch),j) * 0.5*((c1(k)*mu_2(i,j))+(c1(k)*mu_2(i-1,j)) + (c1(k)*(mub(i  ,j)-mub_p(i  ,j))+c2(k)+c5(k)*mub_p(i  ,j))   &
+                                                                                                                        + (c1(k)*(mub(i-1,j)-mub_p(i-1,j))+c2(k)+c5(k)*mub_p(i-1,j))) / msf(i,j)
             ENDIF
             IF (variable == 'v') THEN
               field_tend(i,k,j) = field_tend(i,k,j) + &
-                                  field_tend_perturb(i,min(k,kme_stoch),j) * 0.5*((c1(k)*mu_2(i,j))+(c1(k)*mu_2(i,j-1)) + (c1(k)*mub(i,j)+c2(k))+(c1(k)*mub(i,j-1)+c2(k))) / msf(i,j)
+                                  field_tend_perturb(i,min(k,kme_stoch),j) * 0.5*((c1(k)*mu_2(i,j))+(c1(k)*mu_2(i,j-1)) + (c1(k)*(mub(i,j  )-mub_p(i,j  ))+c2(k)+c5(k)*mub_p(i,j  ))   &
+                                                                                                                        + (c1(k)*(mub(i,j-1)-mub_p(i,j-1))+c2(k)+c5(k)*mub_p(i,j-1))) / msf(i,j)
             ENDIF
             ENDDO
           ENDDO
@@ -1707,15 +1713,17 @@ CONTAINS
             DO j = max(jts,b_dist+jbs+1), min(jtf,jbe-b_dist-1)
             IF (variable == 't') THEN
               field_tend(i,k,j) = field_tend(i,k,j) + &
-                                  field_tend_perturb(i,min(k,kme_stoch),j) * ((c1(k)*mu_2(i,j))+(c1(k)*mub(i,j)+c2(k)))
+                                  field_tend_perturb(i,min(k,kme_stoch),j) * ((c1(k)*mu_2(i,j))+(c1(k)*(mub(i,j)-mub_p(i,j))+c2(k)+c5(k)*mub_p(i,j)))
             ENDIF
             IF (variable == 'u') THEN
               field_tend(i,k,j) = field_tend(i,k,j) + &
-                                  field_tend_perturb(i,min(k,kme_stoch),j) * 0.5*((c1(k)*mu_2(i,j))+(c1(k)*mu_2(i-1,j)) + (c1(k)*mub(i,j)+c2(k))+(c1(k)*mub(i-1,j)+c2(k))) / msf(i,j)
+                                  field_tend_perturb(i,min(k,kme_stoch),j) * 0.5*((c1(k)*mu_2(i,j))+(c1(k)*mu_2(i-1,j)) + (c1(k)*(mub(i  ,j)-mub_p(i  ,j))+c2(k)+c5(k)*mub_p(i  ,j))   &
+                                                                                                                        + (c1(k)*(mub(i-1,j)-mub_p(i-1,j))+c2(k)+c5(k)*mub_p(i-1,j))) / msf(i,j)
             ENDIF
             IF (variable == 'v') THEN
               field_tend(i,k,j) = field_tend(i,k,j) + &
-                                  field_tend_perturb(i,min(k,kme_stoch),j) * 0.5*((c1(k)*mu_2(i,j))+(c1(k)*mu_2(i,j-1)) + (c1(k)*mub(i,j)+c2(k))+(c1(k)*mub(i,j-1)+c2(k))) / msf(i,j)
+                                  field_tend_perturb(i,min(k,kme_stoch),j) * 0.5*((c1(k)*mu_2(i,j))+(c1(k)*mu_2(i,j-1)) + (c1(k)*(mub(i,j  )-mub_p(i,j  ))+c2(k)+c5(k)*mub_p(i,j  ))   &
+                                                                                                                        + (c1(k)*(mub(i,j-1)-mub_p(i,j-1))+c2(k)+c5(k)*mub_p(i,j-1))) / msf(i,j)
             ENDIF
             ENDDO
           ENDDO
@@ -2063,7 +2071,7 @@ CONTAINS
 
    END SUBROUTINE spec_bdyupdate
 !------------------------------------------------------------------------
-   SUBROUTINE spec_bdy_final   ( field, mu, c1, c2, msf,               &
+   SUBROUTINE spec_bdy_final   ( field, mu, mub_p, c1, c2, c5, msf,    &
                                 field_bdy_xs, field_bdy_xe,            &
                                 field_bdy_ys, field_bdy_ye,            &
                                 field_bdy_tend_xs, field_bdy_tend_xe,  &
@@ -2097,8 +2105,8 @@ CONTAINS
 
 
       REAL,  DIMENSION( ims:ime , kms:kme , jms:jme ), INTENT(INOUT) :: field
-      REAL,  DIMENSION( ims:ime , jms:jme), INTENT(IN   ) :: mu, msf
-      REAL,  DIMENSION( kms:kme ), INTENT(IN   ) :: c1, c2
+      REAL,  DIMENSION( ims:ime , jms:jme), INTENT(IN   ) :: mu, msf, mub_p
+      REAL,  DIMENSION( kms:kme ), INTENT(IN   ) :: c1, c2, c5
       REAL,  DIMENSION( jms:jme , kds:kde , spec_bdy_width ), INTENT(IN   ) :: field_bdy_xs, field_bdy_xe
       REAL,  DIMENSION( ims:ime , kds:kde , spec_bdy_width ), INTENT(IN   ) :: field_bdy_ys, field_bdy_ye
       REAL,  DIMENSION( jms:jme , kds:kde , spec_bdy_width ), INTENT(IN   ) :: field_bdy_tend_xs, field_bdy_tend_xe
@@ -2154,7 +2162,7 @@ CONTAINS
               bfield = field_bdy_ys(i, k, b_dist+1) &
                    + dtbc * field_bdy_tend_ys(i, k, b_dist+1)
               if(msfcouple)xmsf = msf(i,j)
-              if(mucouple)xmu = (c1(k)*mu(i,j)+c2(k))
+              if(mucouple)xmu = (c1(k)*(mu(i,j)-mub_p(i,j))+c2(k)+c5(k)*mub_p(i,j))
               field(i,k,j) = xmsf*bfield/xmu
             ENDDO
           ENDDO
@@ -2172,7 +2180,7 @@ CONTAINS
               bfield = field_bdy_ye(i, k, b_dist+1) &
                    + dtbc * field_bdy_tend_ye(i, k, b_dist+1)
               if(msfcouple)xmsf = msf(i,j)
-              if(mucouple)xmu = (c1(k)*mu(i,j)+c2(k))
+              if(mucouple)xmu = (c1(k)*(mu(i,j)-mub_p(i,j))+c2(k)+c5(k)*mub_p(i,j))
               field(i,k,j) = xmsf*bfield/xmu
             ENDDO
           ENDDO
@@ -2189,7 +2197,7 @@ CONTAINS
               bfield = field_bdy_xs(j, k, b_dist+1) &
                    + dtbc * field_bdy_tend_xs(j, k, b_dist+1)
               if(msfcouple)xmsf = msf(i,j)
-              if(mucouple)xmu = (c1(k)*mu(i,j)+c2(k))
+              if(mucouple)xmu = (c1(k)*(mu(i,j)-mub_p(i,j))+c2(k)+c5(k)*mub_p(i,j))
               field(i,k,j) = xmsf*bfield/xmu
             ENDDO
           ENDDO
@@ -2205,7 +2213,7 @@ CONTAINS
               bfield = field_bdy_xe(j, k, b_dist+1) &
                    + dtbc * field_bdy_tend_xe(j, k, b_dist+1)
               if(msfcouple)xmsf = msf(i,j)
-              if(mucouple)xmu = (c1(k)*mu(i,j)+c2(k))
+              if(mucouple)xmu = (c1(k)*(mu(i,j)-mub_p(i,j))+c2(k)+c5(k)*mub_p(i,j))
               field(i,k,j) = xmsf*bfield/xmu
             ENDDO
           ENDDO

@@ -709,7 +709,19 @@ SUBROUTINE med_nest_initial ( parent , nest , config_flags )
                              ids , ide , jds , jde , 1   , 1   , &
                              ims , ime , jms , jme , 1   , 1   , &
                              ips , ipe , jps , jpe , 1   , 1   )
+       CALL  copy_3d_field ( nest%ht_smth_int  , nest%ht_smth , &
+                             ids , ide , jds , jde , 1   , 1   , &
+                             ims , ime , jms , jme , 1   , 1   , &
+                             ips , ipe , jps , jpe , 1   , 1   )
        CALL  copy_3d_field ( nest%mub_fine , nest%mub , &
+                             ids , ide , jds , jde , 1   , 1   , &
+                             ims , ime , jms , jme , 1   , 1   , &
+                             ips , ipe , jps , jpe , 1   , 1   )
+       CALL  copy_3d_field ( nest%mub_b_fine , nest%mub_b , &
+                             ids , ide , jds , jde , 1   , 1   , &
+                             ims , ime , jms , jme , 1   , 1   , &
+                             ips , ipe , jps , jpe , 1   , 1   )
+       CALL  copy_3d_field ( nest%mub_p_fine , nest%mub_p , &
                              ids , ide , jds , jde , 1   , 1   , &
                              ims , ime , jms , jme , 1   , 1   , &
                              ips , ipe , jps , jpe , 1   , 1   )
@@ -736,7 +748,19 @@ SUBROUTINE med_nest_initial ( parent , nest , config_flags )
                              ids , ide , jds , jde , 1   , 1   , &
                              ims , ime , jms , jme , 1   , 1   , &
                              ips , ipe , jps , jpe , 1   , 1   )
+       CALL  copy_3d_field ( nest%ht_smth_fine , nest%ht_smth , &
+                             ids , ide , jds , jde , 1   , 1   , &
+                             ims , ime , jms , jme , 1   , 1   , &
+                             ips , ipe , jps , jpe , 1   , 1   )
        CALL  copy_3d_field ( nest%mub_save , nest%mub , &
+                             ids , ide , jds , jde , 1   , 1   , &
+                             ims , ime , jms , jme , 1   , 1   , &
+                             ips , ipe , jps , jpe , 1   , 1   )
+       CALL  copy_3d_field ( nest%mub_b_save , nest%mub_b , &
+                             ids , ide , jds , jde , 1   , 1   , &
+                             ims , ime , jms , jme , 1   , 1   , &
+                             ips , ipe , jps , jpe , 1   , 1   )
+       CALL  copy_3d_field ( nest%mub_p_save , nest%mub_p , &
                              ids , ide , jds , jde , 1   , 1   , &
                              ims , ime , jms , jme , 1   , 1   , &
                              ips , ipe , jps , jpe , 1   , 1   )
@@ -748,7 +772,19 @@ SUBROUTINE med_nest_initial ( parent , nest , config_flags )
                                 ids , ide , jds , jde , 1   , 1   , &
                                 ims , ime , jms , jme , 1   , 1   , &
                                 ips , ipe , jps , jpe , 1   , 1   )
+          CALL  blend_terrain ( nest%ht_smth_int  , nest%ht_smth , &
+                                ids , ide , jds , jde , 1   , 1   , &
+                                ims , ime , jms , jme , 1   , 1   , &
+                                ips , ipe , jps , jpe , 1   , 1   )
           CALL  blend_terrain ( nest%mub_fine , nest%mub , &
+                                ids , ide , jds , jde , 1   , 1   , &
+                                ims , ime , jms , jme , 1   , 1   , &
+                                ips , ipe , jps , jpe , 1   , 1   )
+          CALL  blend_terrain ( nest%mub_b_fine , nest%mub_b , &
+                                ids , ide , jds , jde , 1   , 1   , &
+                                ims , ime , jms , jme , 1   , 1   , &
+                                ips , ipe , jps , jpe , 1   , 1   )
+          CALL  blend_terrain ( nest%mub_p_fine , nest%mub_p , &
                                 ids , ide , jds , jde , 1   , 1   , &
                                 ims , ime , jms , jme , 1   , 1   , &
                                 ips , ipe , jps , jpe , 1   , 1   )
@@ -756,12 +792,22 @@ SUBROUTINE med_nest_initial ( parent , nest , config_flags )
                                 ids , ide , jds , jde , kds , kde , &
                                 ims , ime , jms , jme , kms , kme , &
                                 ips , ipe , jps , jpe , kps , kpe )
+
+          ! For hybrid_opt=4, reconstruct mub from blended components to preserve mub = mub_b + mub_p
+          IF ( nest_config_flags%hybrid_opt == 4 ) THEN
+             DO j = jps, MIN(jpe,jde-1)
+             DO i = ips, MIN(ipe,ide-1)
+                nest%mub(i,j) = nest%mub_b(i,j) + nest%mub_p(i,j)
+             END DO
+             END DO
+          END IF
        ENDIF
 
        !  adjust temp and qv
 
-       CALL adjust_tempqv ( nest%mub , nest%mub_save , &
-                            nest%c3h , nest%c4h , nest%znw , nest%p_top , &
+       CALL adjust_tempqv ( nest%mub , nest%mub_save , nest%mub_p , nest%mub_p_save , &
+                            nest%c3h , nest%c4h , nest%c5h , nest%c6h , &
+                            nest%znw , nest%p_top , &
                             nest%t_2 , nest%p , nest%moist(ims,kms,jms,P_QV) , &
                             nest_config_flags%use_theta_m, &
                             ids , ide , jds , jde , kds , kde , &

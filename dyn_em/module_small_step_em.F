@@ -18,8 +18,10 @@ SUBROUTINE small_step_prep( u_1, u_2, v_1, v_2, w_1, w_2, &
                             mub, mu_1, mu_2,              &
                             muu, muus, muv, muvs,         &
                             mut, muts, mudf,              &
+                            muu_p, muv_p, mub_p,          &
                             c1h, c2h, c1f, c2f,           &
                             c3h, c4h, c3f, c4f,           &
+                            c5h, c6h, c5f, c6f,           &
                             u_save, v_save, w_save,       &
                             t_save, ph_save, mu_save,     &
                             ww, ww_save,                  &
@@ -81,7 +83,10 @@ SUBROUTINE small_step_prep( u_1, u_2, v_1, v_2, w_1, w_2, &
                                                                msfvx_inv,&
                                                                msfvy,&
                                                                msftx,&
-                                                               msfty
+                                                               msfty,&
+                                                               muu_p,&
+                                                               muv_p,&
+                                                               mub_p
 
   REAL, DIMENSION(ims:ime, jms:jme)         , INTENT(  OUT) :: muus, &
                                                                muvs, &
@@ -92,8 +97,8 @@ SUBROUTINE small_step_prep( u_1, u_2, v_1, v_2, w_1, w_2, &
 
   REAL, INTENT(IN) :: rdx,rdy
 
-  REAL, DIMENSION( kms:kme ),INTENT(IN   ) :: c1h, c2h, c1f, c2f, &
-                                              c3h, c4h, c3f, c4f
+  REAL, DIMENSION( kms:kme ),INTENT(IN   ) :: c1h, c2h, c1f, c2f, c5h, c5f, &
+                                              c3h, c4h, c3f, c4f, c6h, c6f
 
 ! local variables
 
@@ -240,7 +245,8 @@ SUBROUTINE small_step_prep( u_1, u_2, v_1, v_2, w_1, w_2, &
     DO i=i_start, i_endu
       u_save(i,k,j) = u_2(i,k,j)
       ! u coupled with my
-      u_2(i,k,j) = ((c1h(k)*muus(i,j)+c2h(k))*u_1(i,k,j)-(c1h(k)*muu(i,j)+c2h(k))*u_2(i,k,j))/msfuy(i,j)
+      u_2(i,k,j) = ((c1h(k)*(muus(i,j)-muu_p(i,j))+c2h(k)+c5h(k)*muu_p(i,j))*u_1(i,k,j)   &
+                   -(c1h(k)*(muu(i,j)-muu_p(i,j))+c2h(k)+c5h(k)*muu_p(i,j))*u_2(i,k,j))/msfuy(i,j)
     ENDDO
     ENDDO
     ENDDO
@@ -251,7 +257,8 @@ SUBROUTINE small_step_prep( u_1, u_2, v_1, v_2, w_1, w_2, &
       v_save(i,k,j) = v_2(i,k,j)
       ! v coupled with mx
 !      v_2(i,k,j) = ((c1h(k)*muvs(i,j)+c2h(k))*v_1(i,k,j)-(c1h(k)*muv(i,j)+c2h(k))*v_2(i,k,j))/msfvx(i,j)
-      v_2(i,k,j) = ((c1h(k)*muvs(i,j)+c2h(k))*v_1(i,k,j)-(c1h(k)*muv(i,j)+c2h(k))*v_2(i,k,j))*msfvx_inv(i,j)
+      v_2(i,k,j) = ((c1h(k)*(muvs(i,j)-muv_p(i,j))+c2h(k)+c5h(k)*muv_p(i,j))*v_1(i,k,j)   &
+                   -(c1h(k)*(muv(i,j)-muv_p(i,j))+c2h(k)+c5h(k)*muv_p(i,j))*v_2(i,k,j))*msfvx_inv(i,j)
     ENDDO
     ENDDO
     ENDDO
@@ -260,7 +267,8 @@ SUBROUTINE small_step_prep( u_1, u_2, v_1, v_2, w_1, w_2, &
     DO k=k_start, k_end
     DO i=i_start, i_end
       t_save(i,k,j) = t_2(i,k,j)
-      t_2(i,k,j) = (c1h(k)*muts(i,j)+c2h(k))*t_1(i,k,j)-(c1h(k)*mut(i,j)+c2h(k))*t_2(i,k,j)
+      t_2(i,k,j) = (c1h(k)*(muts(i,j)-mub_p(i,j))+c2h(k)+c5h(k)*mub_p(i,j))*t_1(i,k,j)   &
+                  -(c1h(k)*(mut(i,j)-mub_p(i,j))+c2h(k)+c5h(k)*mub_p(i,j))*t_2(i,k,j)
     ENDDO
     ENDDO
     ENDDO
@@ -271,7 +279,8 @@ SUBROUTINE small_step_prep( u_1, u_2, v_1, v_2, w_1, w_2, &
     DO i=i_start, i_end
       w_save(i,k,j) = w_2(i,k,j)
       ! w coupled with my
-      w_2(i,k,j)  = ((c1f(k)*muts(i,j)+c2f(k))* w_1(i,k,j)-(c1f(k)*mut(i,j)+c2f(k))* w_2(i,k,j))/msfty(i,j)
+      w_2(i,k,j)  = ((c1f(k)*(muts(i,j)-mub_p(i,j))+c2f(k)+c5f(k)*mub_p(i,j))* w_1(i,k,j)   &
+                    -(c1f(k)*(mut(i,j)-mub_p(i,j))+c2f(k)+c5f(k)*mub_p(i,j))* w_2(i,k,j))/msfty(i,j)
       ph_save(i,k,j) = ph_2(i,k,j)
       ph_2(i,k,j) = ph_1(i,k,j)-ph_2(i,k,j)
     ENDDO
@@ -296,8 +305,10 @@ SUBROUTINE small_step_finish( u_2, u_1, v_2, v_1, w_2, w_1,    &
                               t_2, t_1, ph_2, ph_1, ww, ww1,   &
                               mu_2, mu_1,                      &
                               mut, muts, muu, muus, muv, muvs, &
+                              mub_p, muu_p, muv_p,             &
                               c1h, c2h, c1f, c2f,              &
                               c3h, c4h, c3f, c4f,              &
+                              c5h, c6h, c5f, c6f,              &
                               u_save, v_save, w_save,          &
                               t_save, ph_save, mu_save,        &
                               msfux, msfuy, msfvx, msfvy,      &
@@ -346,12 +357,14 @@ SUBROUTINE small_step_finish( u_2, u_1, v_2, v_1, w_2, w_1,    &
   REAL,   DIMENSION(ims:ime, jms:jme), INTENT(INOUT) :: mu_2, mu_1
   REAL,   DIMENSION(ims:ime, jms:jme), INTENT(INOUT) :: mut, muts, &
                                                         muu, muv, mu_save
+  REAL,   DIMENSION(ims:ime, jms:jme), INTENT(IN   ) :: mub_p, muu_p, muv_p
   REAL,   DIMENSION(ims:ime, jms:jme), INTENT(IN   ) :: msfux, msfuy, &
                                                         msfvx, msfvy, &
                                                         msftx, msfty
 
   REAL, DIMENSION( kms:kme ),INTENT(IN   ) :: c1h, c2h, c1f, c2f, &
-                                              c3h, c4h, c3f, c4f
+                                              c3h, c4h, c3f, c4f, &
+                                              c5h, c5f, c6h, c6f
 
 
 ! local stuff
@@ -380,7 +393,8 @@ SUBROUTINE small_step_finish( u_2, u_1, v_2, v_1, w_2, w_1,    &
   DO k = kds, kde-1
   DO i = i_start, i_end
     ! v coupled with mx
-    v_2(i,k,j) = (msfvx(i,j)*v_2(i,k,j) + v_save(i,k,j)*(c1h(k)*muv(i,j)+c2h(k)))/(c1h(k)*muvs(i,j)+c2h(k))
+    v_2(i,k,j) = (msfvx(i,j)*v_2(i,k,j) + v_save(i,k,j)*(c1h(k)*(muv(i,j)-muv_p(i,j))+c2h(k)+c5h(k)*muv_p(i,j)))   &
+                                                        /(c1h(k)*(muvs(i,j)-muv_p(i,j))+c2h(k)+c5h(k)*muv_p(i,j))
   ENDDO
   ENDDO
   ENDDO
@@ -389,7 +403,8 @@ SUBROUTINE small_step_finish( u_2, u_1, v_2, v_1, w_2, w_1,    &
   DO k = kds, kde-1
   DO i = i_start, i_endu
     ! u coupled with my
-    u_2(i,k,j) = (msfuy(i,j)*u_2(i,k,j) + u_save(i,k,j)*(c1h(k)*muu(i,j)+c2h(k)))/(c1h(k)*muus(i,j)+c2h(k))
+    u_2(i,k,j) = (msfuy(i,j)*u_2(i,k,j) + u_save(i,k,j)*(c1h(k)*(muu(i,j)-muu_p(i,j))+c2h(k)+c5h(k)*muu_p(i,j)))   &
+                                                        /(c1h(k)*(muus(i,j)-muu_p(i,j))+c2h(k)+c5h(k)*muu_p(i,j))
   ENDDO
   ENDDO
   ENDDO
@@ -398,7 +413,8 @@ SUBROUTINE small_step_finish( u_2, u_1, v_2, v_1, w_2, w_1,    &
   DO k = kds, kde
   DO i = i_start, i_end
     ! w coupled with my
-    w_2(i,k,j) = (msfty(i,j)*w_2(i,k,j) + w_save(i,k,j)*(c1f(k)*mut(i,j)+c2f(k)))/(c1f(k)*muts(i,j)+c2f(k))
+    w_2(i,k,j) = (msfty(i,j)*w_2(i,k,j) + w_save(i,k,j)*(c1f(k)*(mut(i,j)-mub_p(i,j))+c2f(k)+c5f(k)*mub_p(i,j)))   &
+                                                        /(c1f(k)*(muts(i,j)-mub_p(i,j))+c2f(k)+c5f(k)*mub_p(i,j))
     ph_2(i,k,j) = ph_2(i,k,j) + ph_save(i,k,j)
     ww(i,k,j) = ww(i,k,j) + ww1(i,k,j)
   ENDDO
@@ -409,7 +425,8 @@ SUBROUTINE small_step_finish( u_2, u_1, v_2, v_1, w_2, w_1,    &
     DO j = j_start, j_end
     DO k = kds, kde-1
     DO i = i_start, i_end
-      t_2(i,k,j) = (t_2(i,k,j) + t_save(i,k,j)*(c1h(k)*mut(i,j)+c2h(k)))/(c1h(k)*muts(i,j)+c2h(k))
+      t_2(i,k,j) = (t_2(i,k,j) + t_save(i,k,j)*(c1h(k)*(mut(i,j)-mub_p(i,j))+c2h(k)+c5h(k)*mub_p(i,j)))   &
+                                               /(c1h(k)*(muts(i,j)-mub_p(i,j))+c2h(k)+c5h(k)*mub_p(i,j))
     ENDDO
     ENDDO
     ENDDO
@@ -418,8 +435,8 @@ SUBROUTINE small_step_finish( u_2, u_1, v_2, v_1, w_2, w_1,    &
     DO j = j_start, j_end
     DO k = kds, kde-1
     DO i = i_start, i_end
-      t_2(i,k,j) = (t_2(i,k,j) - dts*number_of_small_timesteps*(c1h(k)*mut(i,j)+c2h(k))*h_diabatic(i,k,j) &
-                    + t_save(i,k,j)*(c1h(k)*mut(i,j)+c2h(k)))/(c1h(k)*muts(i,j)+c2h(k))
+      t_2(i,k,j) = (t_2(i,k,j) - dts*number_of_small_timesteps*(c1h(k)*(mut(i,j)-mub_p(i,j))+c2h(k)+c5h(k)*mub_p(i,j))*h_diabatic(i,k,j) &
+                    + t_save(i,k,j)*(c1h(k)*(mut(i,j)-mub_p(i,j))+c2h(k)+c5h(k)*mub_p(i,j)))/(c1h(k)*(muts(i,j)-mub_p(i,j))+c2h(k)+c5h(k)*mub_p(i,j))
     ENDDO
     ENDDO
     ENDDO
@@ -437,9 +454,10 @@ END SUBROUTINE small_step_finish
 
 SUBROUTINE calc_p_rho( al, p, ph,                    &
                        alt, t_2, t_1, c2a, pm1,      &
-                       mu, mut,                      &
+                       mu, mut, mub_p,               &
                        c1h, c2h, c1f, c2f,           &
                        c3h, c4h, c3f, c4f,           &
+                       c5h, c6h, c5f, c6f,           &
                        znu, t0,                      &
                        rdnw, dnw, smdiv,             &
                        non_hydrostatic, step,        &
@@ -468,7 +486,8 @@ SUBROUTINE calc_p_rho( al, p, ph,                    &
   REAL, DIMENSION(ims:ime, kms:kme, jms:jme),INTENT(INOUT) :: ph, pm1
 
   REAL, DIMENSION(ims:ime, jms:jme)         , INTENT(IN   ) :: mu,   &
-                                                               mut
+                                                               mut,  &
+                                                               mub_p
 
   REAL, DIMENSION(kms:kme)         , INTENT(IN   ) :: dnw,  &
                                                       rdnw, &
@@ -476,8 +495,8 @@ SUBROUTINE calc_p_rho( al, p, ph,                    &
 
   REAL,                                       INTENT(IN   ) :: t0, smdiv
 
-  REAL, DIMENSION( kms:kme ),INTENT(IN   ) :: c1h, c2h, c1f, c2f, &
-                                              c3h, c4h, c3f, c4f
+  REAL, DIMENSION( kms:kme ),INTENT(IN   ) :: c1h, c2h, c1f, c2f, c5h, c5f, &
+                                              c3h, c4h, c3f, c4f, c6h, c6f
 
   LOGICAL, INTENT(IN   )  :: non_hydrostatic
 
@@ -519,13 +538,13 @@ SUBROUTINE calc_p_rho( al, p, ph,                    &
 
 !  al computation is all dry, so ok with moisture
 
-      al(i,k,j)=-1./(c1h(k)*Mut(i,j)+c2h(k))*(alt(i,k,j)*(c1h(k)*mu(i,j))  &
+      al(i,k,j)=-1./(c1h(k)*(Mut(i,j)-mub_p(i,j))+c2h(k)+c5h(k)*mub_p(i,j))*(alt(i,k,j)*(c1h(k)*mu(i,j))  &
              +rdnw(k)*(ph(i,k+1,j)-ph(i,k,j)))
 
 !  this is temporally linearized p, no moisture correction needed
 
       p(i,k,j)=c2a(i,k,j)*(alt(i,k,j)*(t_2(i,k,j)-(c1h(k)*mu(i,j))*t_1(i,k,j))  &
-                       /((c1h(k)*Mut(i,j)+c2h(k))*(t0+t_1(i,k,j)))-al (i,k,j))
+                       /((c1h(k)*(Mut(i,j)-mub_p(i,j))+c2h(k)+c5h(k)*mub_p(i,j))*(t0+t_1(i,k,j)))-al (i,k,j))
 
      ENDDO
      ENDDO
@@ -538,8 +557,8 @@ SUBROUTINE calc_p_rho( al, p, ph,                    &
        DO i=i_start, i_end
          p(i,k,j)=MU(i,j)*c3h(k)
          al(i,k,j)=alt(i,k,j)*(t_2(i,k,j)-(c1h(k)*mu(i,j))*t_1(i,k,j))           &
-                      /((c1h(k)*Mut(i,j)+c2h(k))*(t0+t_1(i,k,j)))-p(i,k,j)/c2a(i,k,j)
-         ph(i,k+1,j)=ph(i,k,j)-dnw(k)*((c1h(k)*Mut(i,j)+c2h(k))*al (i,k,j)              &
+                      /((c1h(k)*(Mut(i,j)-mub_p(i,j))+c2h(k)+c5h(k)*mub_p(i,j))*(t0+t_1(i,k,j)))-p(i,k,j)/c2a(i,k,j)
+         ph(i,k+1,j)=ph(i,k,j)-dnw(k)*((c1h(k)*(Mut(i,j)-mub_p(i,j))+c2h(k)+c5h(k)*mub_p(i,j))*al (i,k,j)              &
                           +(c1h(k)*mu(i,j))*alt(i,k,j))
        ENDDO
        ENDDO
@@ -568,9 +587,10 @@ SUBROUTINE calc_p_rho( al, p, ph,                    &
 END SUBROUTINE calc_p_rho
 !----------------------------------------------------------------------
 SUBROUTINE calc_coef_w( a,alpha,gamma,              &
-                        mut,                        &
+                        mut, mub_p,                 &
                         c1h, c2h, c1f, c2f,         &
                         c3h, c4h, c3f, c4f,         &
+                        c5h, c6h, c5f, c6f,         &
                         cqw,                        &
                         rdn, rdnw, c2a,             &
                         dts, g, epssm, top_lid,     &
@@ -589,14 +609,15 @@ SUBROUTINE calc_coef_w( a,alpha,gamma,              &
   REAL, DIMENSION(ims:ime, kms:kme, jms:jme), INTENT(INOUT) :: alpha, &
                                                                gamma, &
                                                                a
-  REAL, DIMENSION(ims:ime, jms:jme),          INTENT(IN   ) :: mut
+  REAL, DIMENSION(ims:ime, jms:jme),          INTENT(IN   ) :: mut,   &
+                                                               mub_p
   REAL, DIMENSION(kms:kme),                   INTENT(IN   ) :: rdn,   &
                                                                rdnw
   REAL,                                       INTENT(IN   ) :: epssm, &
                                                                dts,   &
                                                                g
-  REAL, DIMENSION( kms:kme ),INTENT(IN   ) :: c1h, c2h, c1f, c2f, &
-                                              c3h, c4h, c3f, c4f
+  REAL, DIMENSION( kms:kme ),INTENT(IN   ) :: c1h, c2h, c1f, c2f, c5h, c5f, &
+                                              c3h, c4h, c3f, c4f, c6h, c6f
 !  Local stack data.
   REAL, DIMENSION(ims:ime)                         :: cof
   REAL  :: b, c
@@ -623,27 +644,33 @@ SUBROUTINE calc_coef_w( a,alpha,gamma,              &
         DO i = i_start, i_end
           cof(i)  = (.5*dts*g*(1.+epssm))**2
           a(i, 2 ,j) = 0.
-          a(i,kde,j) =-2.*cof(i)*rdnw(kde-1)**2*c2a(i,kde-1,j)*lid_flag/((c1h(k)*MUT(i,j)+c2h(k))*(c1f(k)*MUT(i,j)+c2f(k)))
+          a(i,kde,j) =-2.*cof(i)*rdnw(kde-1)**2*c2a(i,kde-1,j)*lid_flag/((c1h(k)*(MUT(i,j)-mub_p(i,j))+c2h(k)+c5h(k)*mub_p(i,j))   &
+                                                                        *(c1f(k)*(MUT(i,j)-mub_p(i,j))+c2f(k)+c5f(k)*mub_p(i,j)))
           gamma(i,1 ,j) = 0.
         ENDDO
         DO kk=3,kde-1
         k=kk-1
         DO i=i_start, i_end
-          a(i,kk,j) =   -cqw(i,kk,j)*cof(i)*rdn(kk)* rdnw(kk-1)*c2a(i,kk-1,j)/((c1h(k)*MUT(i,j)+c2h(k))*(c1f(k)*MUT(i,j)+c2f(k)))
+          a(i,kk,j) =   -cqw(i,kk,j)*cof(i)*rdn(kk)* rdnw(kk-1)*c2a(i,kk-1,j)/((c1h(k)*(MUT(i,j)-mub_p(i,j))+c2h(k)+c5h(k)*mub_p(i,j))   &
+                                                                              *(c1f(k)*(MUT(i,j)-mub_p(i,j))+c2f(k)+c5f(k)*mub_p(i,j)))
         ENDDO
         ENDDO
         DO k=2,kde-1
         DO i=i_start, i_end
-          b = 1.+cqw(i,k,j)*cof(i)*rdn(k)*(rdnw(k  )*c2a(i,k,  j)/((c1h(k)*MUT(i,j)+c2h(k))*(c1f(k)*MUT(i,j)+c2f(k)))  &
-                                          +rdnw(k-1)*c2a(i,k-1,j)/((c1h(k-1)*MUT(i,j)+c2h(k-1))*(c1f(k)*MUT(i,j)+c2f(k))) )
-          c =   -cqw(i,k,j)*cof(i)*rdn(k)*rdnw(k  )*c2a(i,k,j  )/((c1h(k)*MUT(i,j)+c2h(k))*(c1f(k+1)*MUT(i,j)+c2f(k+1)))
+          b = 1.+cqw(i,k,j)*cof(i)*rdn(k)*(rdnw(k  )*c2a(i,k,  j)/((c1h(k)*(MUT(i,j)-mub_p(i,j))+c2h(k)+c5h(k)*mub_p(i,j))   &
+                                                                  *(c1f(k)*(MUT(i,j)-mub_p(i,j))+c2f(k)+c5f(k)*mub_p(i,j)))  &
+                                          +rdnw(k-1)*c2a(i,k-1,j)/((c1h(k-1)*(MUT(i,j)-mub_p(i,j))+c2h(k-1)+c5h(k-1)*mub_p(i,j))  &
+                                                                  *(c1f(k  )*(MUT(i,j)-mub_p(i,j))+c2f(k  )+c5f(k  )*mub_p(i,j))) )
+          c =   -cqw(i,k,j)*cof(i)*rdn(k)*rdnw(k  )*c2a(i,k,j  )/((c1h(k  )*(MUT(i,j)-mub_p(i,j))+c2h(k  )+c5h(k  )*mub_p(i,j))   &
+                                                                 *(c1f(k+1)*(MUT(i,j)-mub_p(i,j))+c2f(k+1)+c5f(k+1)*mub_p(i,j)))
           alpha(i,k,j) = 1./(b-a(i,k,j)*gamma(i,k-1,j))
           gamma(i,k,j) = c*alpha(i,k,j)
         ENDDO
         ENDDO
         k=kde
         DO i=i_start, i_end
-          b = 1.+2.*cof(i)*rdnw(kde-1)**2*c2a(i,kde-1,j)/((c1h(k-1)*MUT(i,j)+c2h(k-1))*(c1f(k)*MUT(i,j)+c2f(k)))
+          b = 1.+2.*cof(i)*rdnw(kde-1)**2*c2a(i,kde-1,j)/((c1h(k-1)*(MUT(i,j)-mub_p(i,j))+c2h(k-1)+c5h(k-1)*mub_p(i,j))   &
+                                                         *(c1f(k  )*(MUT(i,j)-mub_p(i,j))+c2f(k  )+c5f(k  )*mub_p(i,j)))
           c = 0.
           alpha(i,kde,j) = 1./(b-a(i,kde,j)*gamma(i,kde-1,j))
           gamma(i,kde,j) = c*alpha(i,kde,j)
@@ -654,9 +681,10 @@ END SUBROUTINE calc_coef_w
 SUBROUTINE advance_uv ( u, ru_tend, v, rv_tend,        &
                         p, pb,                         &
                         ph, php, alt, al, mu,          &
-                        muu, cqu, muv, cqv, mudf,      &
+                        muu, cqu, muv, cqv, mudf, muu_p, muv_p,     &
                         c1h, c2h, c1f, c2f,            &
                         c3h, c4h, c3f, c4f,            &
+                        c5h, c6h, c5f, c6f,            &
                         msfux, msfuy, msfvx,           &
                         msfvx_inv, msfvy,              &
                         rdx, rdy, dts,                 &
@@ -694,6 +722,8 @@ SUBROUTINE advance_uv ( u, ru_tend, v, rv_tend,        &
       REAL, DIMENSION( ims:ime , jms:jme ),    INTENT(IN   ) :: muu,  &
                                                                 muv,  &
                                                                 mu,   &
+                                                                muu_p,&
+                                                                muv_p,&
                                                                 mudf
       REAL, DIMENSION( kms:kme ),              INTENT(IN   ) :: fnm,    &
                                                                 fnp ,   &
@@ -710,8 +740,8 @@ SUBROUTINE advance_uv ( u, ru_tend, v, rv_tend,        &
                                                                 cf2,    &
                                                                 cf3,    &
                                                                 emdiv
-      REAL, DIMENSION( kms:kme ),INTENT(IN   ) :: c1h, c2h, c1f, c2f, &
-                                                  c3h, c4h, c3f, c4f
+      REAL, DIMENSION( kms:kme ),INTENT(IN   ) :: c1h, c2h, c1f, c2f, c5h, c5f,  &
+                                                  c3h, c4h, c3f, c4f, c6h, c6f
     
 !  Local 3d array from the stack (note tile size)
       REAL, DIMENSION (its:ite, kts:kte) :: dpn, dpxy
@@ -825,7 +855,7 @@ SUBROUTINE advance_uv ( u, ru_tend, v, rv_tend,        &
 !     since we want tendency to fit ADT eqn 44 (coupled) we need to
 !     multiply by (mx/my):
 !
-     dpxy(i,k)= (msfux(i,j)/msfuy(i,j))*.5*rdx*(c1h(k)*muu(i,j)+c2h(k))*(         &
+     dpxy(i,k)= (msfux(i,j)/msfuy(i,j))*.5*rdx*(c1h(k)*(muu(i,j)-muu_p(i,j))+c2h(k)+c5h(k)*muu_p(i,j))*(         &
        ((ph (i,k+1,j)-ph (i-1,k+1,j))+(ph (i,k,j)-ph (i-1,k,j)))  &
       +(alt(i,k  ,j)+alt(i-1,k  ,j))*(p  (i,k,j)-p  (i-1,k,j))  &
       +(al (i,k  ,j)+al (i-1,k  ,j))*(pb (i,k,j)-pb (i-1,k,j)) )
@@ -899,7 +929,7 @@ SUBROUTINE advance_uv ( u, ru_tend, v, rv_tend,        &
 !      multiply by (my/mx):
 !      mudf_xy is NOT a map scale factor coupling
 !      it is some sort of divergence damping
-       dpxy(i,k)= (msfvy(i,j)/msfvx(i,j))*.5*rdy*(c1h(k)*muv(i,j)+c2h(k))*(       &
+       dpxy(i,k)= (msfvy(i,j)/msfvx(i,j))*.5*rdy*(c1h(k)*(muv(i,j)-muv_p(i,j))+c2h(k)+c5h(k)*muv_p(i,j))*(       &
         ((ph(i,k+1,j)-ph(i,k+1,j-1))+(ph (i,k,j)-ph (i,k,j-1)))   &
         +(alt(i,k  ,j)+alt(i,k  ,j-1))*(p  (i,k,j)-p  (i,k,j-1))  &
         +(al (i,k  ,j)+al (i,k  ,j-1))*(pb (i,k,j)-pb (i,k,j-1)) )
@@ -967,9 +997,10 @@ SUBROUTINE advance_uv ( u, ru_tend, v, rv_tend,        &
 END SUBROUTINE advance_uv
 !---------------------------------------------------------------------
 SUBROUTINE advance_mu_t( ww, ww_1, u, u_1, v, v_1,            &
-                         mu, mut, muave, muts, muu, muv, mudf,&
+                         mu, mut, muave, muts, muu, muv, mudf, muu_p, muv_p,&
                          c1h, c2h, c1f, c2f,                  &
                          c3h, c4h, c3f, c4f,                  &
+                         c5h, c6h, c5f, c6f,                  &
                          uam, vam, wwam, t, t_1,              &
                          t_ave, ft, mu_tend, mu_relax_tend,   &
                          rdx, rdy, dts, epssm,                &
@@ -1008,6 +1039,8 @@ SUBROUTINE advance_mu_t( ww, ww_1, u, u_1, v, v_1,            &
   REAL, DIMENSION( ims:ime , jms:jme ),    INTENT(IN   ) :: muu,  &
                                                             muv,  &
                                                             mut,  &
+                                                            muu_p,  &
+                                                            muv_p,  &
                                                             msfux,&
                                                             msfuy,&
                                                             msfvx,&
@@ -1028,8 +1061,8 @@ SUBROUTINE advance_mu_t( ww, ww_1, u, u_1, v, v_1,            &
                                                             rdy,    &
                                                             dts,    &
                                                             epssm
-  REAL, DIMENSION( kms:kme ),INTENT(IN   ) :: c1h, c2h, c1f, c2f, &
-                                              c3h, c4h, c3f, c4f
+  REAL, DIMENSION( kms:kme ),INTENT(IN   ) :: c1h, c2h, c1f, c2f, c5h, c5f, &
+                                              c3h, c4h, c3f, c4f, c6h, c6f
 !  Local arrays from the stack (note tile size)
   REAL, DIMENSION (its:ite, kts:kte) :: wdtn, dvdxi
   REAL, DIMENSION (its:ite) :: dmdt
@@ -1092,10 +1125,10 @@ SUBROUTINE advance_mu_t( ww, ww_1, u, u_1, v, v_1,            &
      DO k=k_start, k_end
      DO i=i_start, i_end
          dvdxi(i,k) = msftx(i,j)*msfty(i,j)*(                                      &
-                     rdy*( (v(i,k,j+1)+(c1h(k)*muv(i,j+1)+c2h(k))*v_1(i,k,j+1)*msfvx_inv(i,j+1))   &
-                          -(v(i,k,j  )+(c1h(k)*muv(i,j  )+c2h(k))*v_1(i,k,j  )*msfvx_inv(i,j  )) ) &
-                    +rdx*( (u(i+1,k,j)+(c1h(k)*muu(i+1,j)+c2h(k))*u_1(i+1,k,j)/msfuy(i+1,j))       &
-                          -(u(i,k,j  )+(c1h(k)*muu(i  ,j)+c2h(k))*u_1(i,k,j  )/msfuy(i  ,j)) ))
+                     rdy*( (v(i,k,j+1)+(c1h(k)*(muv(i,j+1)-muv_p(i,j+1))+c2h(k)+c5h(k)*muv_p(i,j+1))*v_1(i,k,j+1)*msfvx_inv(i,j+1))   &
+                          -(v(i,k,j  )+(c1h(k)*(muv(i,j  )-muv_p(i,j  ))+c2h(k)+c5h(k)*muv_p(i,j  ))*v_1(i,k,j  )*msfvx_inv(i,j  )) ) &
+                    +rdx*( (u(i+1,k,j)+(c1h(k)*(muu(i+1,j)-muu_p(i+1,j))+c2h(k)+c5h(k)*muu_p(i+1,j))*u_1(i+1,k,j)/msfuy(i+1,j))       &
+                          -(u(i,k,j  )+(c1h(k)*(muu(i  ,j)-muu_p(i  ,j))+c2h(k)+c5h(k)*muu_p(i  ,j))*u_1(i,k,j  )/msfuy(i  ,j)) ))
         DMDT(i)    = DMDT(i) + dnw(k)*dvdxi(i,k)
      ENDDO
      ENDDO
@@ -1176,9 +1209,10 @@ END SUBROUTINE advance_mu_t
           
 !------------------------------------------------------------
 SUBROUTINE advance_w( w, rw_tend, ww, w_save, u, v,  &
-                      mu1, mut, muave, muts,      &
+                      mu1, mut, muave, muts, mub_p,  &
                       c1h, c2h, c1f, c2f,         &
                       c3h, c4h, c3f, c4f,         &
+                      c5h, c6h, c5f, c6f,         &
                       t_2ave, t_2, t_1,           &
                       ph, ph_1, phb, ph_tend,     &
                       ht, c2a, cqw, alt, alb,     &
@@ -1231,6 +1265,7 @@ SUBROUTINE advance_w( w, rw_tend, ww, w_save, u, v,  &
                                    mut,     &
                                    muave,   &
                                    muts,    &
+                                   mub_p,   &
                                    ht,      &
                                    msftx,   &
                                    msfty
@@ -1247,8 +1282,8 @@ SUBROUTINE advance_w( w, rw_tend, ww, w_save, u, v,  &
                                 cf3,     &
                                 t0,      &
                                 epssm
-      REAL, DIMENSION( kms:kme ),INTENT(IN   ) :: c1h, c2h, c1f, c2f, &
-                                                  c3h, c4h, c3f, c4f
+      REAL, DIMENSION( kms:kme ),INTENT(IN   ) :: c1h, c2h, c1f, c2f, c5h, c5f, &
+                                                  c3h, c4h, c3f, c4f, c6h, c6f
 !  Stack based 3d data, tile size.
       REAL, DIMENSION( its:ite ) :: mut_inv, msft_inv
       REAL, DIMENSION( its:ite, kts:kte ) :: rhs, wdwn
@@ -1314,7 +1349,7 @@ SUBROUTINE advance_w( w, rw_tend, ww, w_save, u, v,  &
       t_2ave(i,k,j)=.5*((1.+epssm)*t_2(i,k,j)       &
                     +(1.-epssm)*t_2ave(i,k,j))
       t_2ave(i,k,j)=(t_2ave(i,k,j) + (c1h(k)*Muave(i,j))*t0) &
-                    /((c1h(k)*Muts(i,j)+c2h(k))*(t0+t_1(i,k,j)))
+                    /((c1h(k)*(Muts(i,j)-mub_p(i,j))+c2h(k)+c5h(k)*mub_p(i,j))*(t0+t_1(i,k,j)))
       rhs(i,k+1) = dts*(ph_tend(i,k+1,j) + .5*g*(1.-epssm)*w(i,k+1,j))
     ENDDO
     ENDDO
@@ -1365,7 +1400,7 @@ SUBROUTINE advance_w( w, rw_tend, ww, w_save, u, v,  &
 !                                                         partial d phi/dz]
     DO k=2,k_end+1
     DO i=i_start, i_end
-      rhs(i,k) = ph(i,k,j) + msfty(i,j)*rhs(i,k)/(c1f(k)*mut(i,j)+c2f(k))
+      rhs(i,k) = ph(i,k,j) + msfty(i,j)*rhs(i,k)/(c1f(k)*(mut(i,j)-mub_p(i,j))+c2f(k)+c5f(k)*mub_p(i,j))
       if(top_lid .and. k.eq.k_end+1)rhs(i,k)=0.
     ENDDO
     ENDDO
@@ -1405,10 +1440,10 @@ SUBROUTINE advance_w( w, rw_tend, ww, w_save, u, v,  &
         w(i,k,j)=w(i,k,j)+dts*rw_tend(i,k,j)                       &
                  + msft_inv(i)*cqw(i,k,j)*(                        &
             +.5*dts*g*rdn(k)*                                      &
-             (c2a(i,k  ,j)*rdnw(k  )/(c1h(k)*MUT(i,j)+c2h(k))                         &
+             (c2a(i,k  ,j)*rdnw(k  )/(c1h(k)*(MUT(i,j)-mub_p(i,j))+c2h(k)+c5h(k)*mub_p(i,j))                         &
         *((1.+epssm)*(rhs(i,k+1  )-rhs(i,k    ))                   &
          +(1.-epssm)*(ph(i,k+1,j)-ph(i,k  ,j)))                    &
-             -c2a(i,k-1,j)*rdnw(k-1)/(c1h(k-1)*MUT(i,j)+c2h(k-1))                       &
+             -c2a(i,k-1,j)*rdnw(k-1)/(c1h(k-1)*(MUT(i,j)-mub_p(i,j))+c2h(k-1)+c5h(k-1)*mub_p(i,j))                   &
         *((1.+epssm)*(rhs(i,k    )-rhs(i,k-1  ))                   &
          +(1.-epssm)*(ph(i,k  ,j)-ph(i,k-1,j)))))                  &
                 +dts*g*msft_inv(i)*(rdn(k)*                        &
@@ -1421,7 +1456,7 @@ SUBROUTINE advance_w( w, rw_tend, ww, w_save, u, v,  &
     DO i=i_start, i_end
        w(i,k,j)=w(i,k,j)+dts*rw_tend(i,k,j)                         &
            +msft_inv(i)*(                                        &
-         -.5*dts*g/(c1h(k-1)*MUT(i,j)+c2h(k-1))*rdnw(k-1)**2*2.*c2a(i,k-1,j)            &
+         -.5*dts*g/(c1h(k-1)*(MUT(i,j)-mub_p(i,j))+c2h(k-1)+c5h(k-1)*mub_p(i,j))*rdnw(k-1)**2*2.*c2a(i,k-1,j)            &
              *((1.+epssm)*(rhs(i,k  )-rhs(i,k-1  ))                 &
               +(1.-epssm)*(ph(i,k,j)-ph(i,k-1,j)))                  &
          -dts*g*(2.*rdnw(k-1)*                                      &
@@ -1452,7 +1487,7 @@ SUBROUTINE advance_w( w, rw_tend, ww, w_save, u, v,  &
           if(hk .ge. hbot)then
             dampwt(k) = dampmag*sin(0.5*pi*(hk-hbot)/hdepth)*sin(0.5*pi*(hk-hbot)/hdepth)
           endif
-          w(i,k,j) = (w(i,k,j) - dampwt(k)*(c1f(k)*mut(i,j)+c2f(k))*w_save(i,k,j))/(1.+dampwt(k))
+          w(i,k,j) = (w(i,k,j) - dampwt(k)*(c1f(k)*(mut(i,j)-mub_p(i,j))+c2f(k)+c5f(k)*mub_p(i,j))*w_save(i,k,j))/(1.+dampwt(k))
       ENDDO
       ENDDO
     ENDIF
@@ -1460,7 +1495,7 @@ SUBROUTINE advance_w( w, rw_tend, ww, w_save, u, v,  &
     DO k=k_end+1,2,-1
     DO i=i_start, i_end
        ph(i,k,j) = rhs(i,k)+msfty(i,j)*.5*dts*g*(1.+epssm) &
-                      *w(i,k,j)/(c1f(k)*muts(i,j)+c2f(k))
+                      *w(i,k,j)/(c1f(k)*(muts(i,j)-mub_p(i,j))+c2f(k)+c5f(k)*mub_p(i,j))
     ENDDO
     ENDDO
 
@@ -1472,9 +1507,10 @@ END SUBROUTINE advance_w
 
 SUBROUTINE sumflux ( ru, rv, ww,                             &
                      u_lin, v_lin, ww_lin,                   &
-                     muu, muv,                               &
+                     muu, muv, muu_p, muv_p,                 &
                      c1h, c2h, c1f, c2f,                     &
                      c3h, c4h, c3f, c4f,                     &
+                     c5h, c6h, c5f, c6f,                     &
                      ru_m, rv_m, ww_m, epssm,                &
                      msfux, msfuy, msfvx, msfvx_inv, msfvy,  &
                      iteration , number_of_small_timesteps,  &
@@ -1504,12 +1540,14 @@ SUBROUTINE sumflux ( ru, rv, ww,                             &
   REAL, DIMENSION(ims:ime, kms:kme, jms:jme) , INTENT(INOUT) :: ru_m, &
                                                                 rv_m, &
                                                                 ww_m
-  REAL, DIMENSION(ims:ime, jms:jme) , INTENT(IN   ) :: muu, muv,      &
+  REAL, DIMENSION(ims:ime, jms:jme) , INTENT(IN   ) :: muu,           &
+                                                       muv,           &
                                                        msfux, msfuy,  &
-                                                       msfvx, msfvy, msfvx_inv
+                                                       msfvx, msfvy, msfvx_inv, &
+                                                       muu_p, muv_p
 
-  REAL, DIMENSION( kms:kme ),INTENT(IN   ) :: c1h, c2h, c1f, c2f, &
-                                              c3h, c4h, c3f, c4f
+  REAL, DIMENSION( kms:kme ),INTENT(IN   ) :: c1h, c2h, c1f, c2f, c5h, c5f, &
+                                              c3h, c4h, c3f, c4f, c6h, c6f
 
   INTEGER :: mini, minj, mink
 
@@ -1586,9 +1624,9 @@ SUBROUTINE sumflux ( ru, rv, ww,                             &
     DO  k = kts, mink
     DO  i = its, mini
       ru_m(i,k,j)  = ru_m(i,k,j) / number_of_small_timesteps   &
-                     + (c1h(k)*muu(i,j)+c2h(k))*u_lin(i,k,j)/msfuy(i,j)
+                     + (c1h(k)*(muu(i,j)-muu_p(i,j))+c2h(k)+c5h(k)*muu_p(i,j))*u_lin(i,k,j)/msfuy(i,j)
       rv_m(i,k,j)  = rv_m(i,k,j) / number_of_small_timesteps   &
-                     + (c1h(k)*muv(i,j)+c2h(k))*v_lin(i,k,j)*msfvx_inv(i,j)
+                     + (c1h(k)*(muv(i,j)-muv_p(i,j))+c2h(k)+c5h(k)*muv_p(i,j))*v_lin(i,k,j)*msfvx_inv(i,j)
       ww_m(i,k,j)  = ww_m(i,k,j) / number_of_small_timesteps   &
                      + ww_lin(i,k,j)
     ENDDO
@@ -1601,7 +1639,7 @@ SUBROUTINE sumflux ( ru, rv, ww,                             &
       DO  k = kts, mink
       DO  i = mini+1, ite
         ru_m(i,k,j)  = ru_m(i,k,j) / number_of_small_timesteps   &
-                     + (c1h(k)*muu(i,j)+c2h(k))*u_lin(i,k,j)/msfuy(i,j)
+                     + (c1h(k)*(muu(i,j)-muu_p(i,j))+c2h(k)+c5h(k)*muu_p(i,j))*u_lin(i,k,j)/msfuy(i,j)
       ENDDO
       ENDDO
       ENDDO
@@ -1611,7 +1649,7 @@ SUBROUTINE sumflux ( ru, rv, ww,                             &
       DO  k = kts, mink
       DO  i = its, mini
  rv_m(i,k,j)  = rv_m(i,k,j) / number_of_small_timesteps   &
-                     + (c1h(k)*muv(i,j)+c2h(k))*v_lin(i,k,j)*msfvx_inv(i,j)
+                     + (c1h(k)*(muv(i,j)-muv_p(i,j))+c2h(k)+c5h(k)*muv_p(i,j))*v_lin(i,k,j)*msfvx_inv(i,j)
       ENDDO
       ENDDO
       ENDDO

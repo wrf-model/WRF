@@ -954,7 +954,7 @@ IF (grid%sppt_on==1) then
 !     ------------------------------------------------------------------
       SUBROUTINE UPDATE_STOCH_TEN(ru_tendf,rv_tendf,t_tendf, &
                        ru_tendf_stoch,rv_tendf_stoch,rt_tendf_stoch,&
-                       mu,mub,c1h,c2h,                              &
+                       mu,mub,mub_p,c1h,c2h,c5h,                    &
                        ids, ide, jds, jde, kds, kde,                &
                        ims, ime, jms, jme, kms, kme,                &
                        its, ite, jts, jte, kts, kte,                &
@@ -972,8 +972,8 @@ IF (grid%sppt_on==1) then
        REAL , DIMENSION(ims:ime , kms:kme_stoch, jms:jme)           :: &
                       ru_tendf_stoch,rv_tendf_stoch,rt_tendf_stoch
 
-       REAL , DIMENSION(ims:ime,jms:jme) , INTENT(IN) :: mu,mub
-       REAL , DIMENSION(kms:kme) , INTENT(IN) :: c1h,c2h
+       REAL , DIMENSION(ims:ime,jms:jme) , INTENT(IN) :: mu,mub,mub_p
+       REAL , DIMENSION(kms:kme) , INTENT(IN) :: c1h,c2h,c5h
 
        INTEGER :: I,J,K,kh
        REAL  :: dt,xm
@@ -983,7 +983,7 @@ IF (grid%sppt_on==1) then
          DO k = kts,kte-1
            kh=min(k,kte_stoch)
            DO i = its,ite
-             ru_tendf(i,k,j) = ru_tendf(i,k,j) +  ru_tendf_stoch(i,kh,j)  * ((c1h(k)*mu(i,j))+(c1h(k)*mub(i,j)+c2h(k)))
+             ru_tendf(i,k,j) = ru_tendf(i,k,j) +  ru_tendf_stoch(i,kh,j)  * ((c1h(k)*mu(i,j))+(c1h(k)*(mub(i,j)-mub_p(i,j))+c2h(k)+c5h(k)*mub_p(i,j)))
            ENDDO
          ENDDO
        ENDDO
@@ -992,7 +992,7 @@ IF (grid%sppt_on==1) then
          DO k = kts,kte-1
            kh=min(k,kte_stoch)
            DO i = its,MIN(ide-1,ite)
-             rv_tendf(i,k,j) = rv_tendf(i,k,j) +  rv_tendf_stoch(i,kh,j) *  ((c1h(k)*mu(i,j))+(c1h(k)*mub(i,j)+c2h(k)))
+             rv_tendf(i,k,j) = rv_tendf(i,k,j) +  rv_tendf_stoch(i,kh,j) *  ((c1h(k)*mu(i,j))+(c1h(k)*(mub(i,j)-mub_p(i,j))+c2h(k)+c5h(k)*mub_p(i,j)))
            ENDDO
          ENDDO
        ENDDO
@@ -1001,7 +1001,7 @@ IF (grid%sppt_on==1) then
          DO k = kts,kte-1
            kh=min(k,kte_stoch)
            DO i = its,MIN(ide-1,ite)
-             t_tendf(i,k,j) = t_tendf(i,k,j) + rt_tendf_stoch(i,kh,j) * ((c1h(k)*mu(i,j))+(c1h(k)*mub(i,j)+c2h(k)))
+             t_tendf(i,k,j) = t_tendf(i,k,j) + rt_tendf_stoch(i,kh,j) * ((c1h(k)*mu(i,j))+(c1h(k)*(mub(i,j)-mub_p(i,j))+c2h(k)+c5h(k)*mub_p(i,j)))
            ENDDO
          ENDDO
        ENDDO

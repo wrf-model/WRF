@@ -36,10 +36,11 @@ CONTAINS
 
 SUBROUTINE rk_step_prep  ( config_flags, rk_step,           &
                            u, v, w, t, ph, mu,              &
-                           c1h, c2h, c1f, c2f, moist,       &
+                           c1h, c2h, c1f, c2f, c5h, c5f, moist,       &
                            ru, rv, rw, ww, php, alt,        &
                            muu, muv,                        &
                            mub, mut, phb, pb, p, al, alb,   &
+                           mub_p, muu_p, muv_p,             &
                            cqu, cqv, cqw,                   &
                            msfux, msfuy,                    &
                            msfvx, msfvx_inv, msfvy,         &
@@ -104,14 +105,18 @@ SUBROUTINE rk_step_prep  ( config_flags, rk_step,           &
                                                                msfvx_inv, &
                                                                msfvy,     &
                                                                mu,        &
-                                                               mub
+                                                               mub,       &
+                                                               mub_p
 
    REAL , DIMENSION( ims:ime , jms:jme ) ,    INTENT(  OUT) :: muu,    &
                                                                muv,    &
-                                                               mut
+                                                               mut,    &
+                                                               muu_p,  &
+                                                               muv_p
+
 
    REAL , DIMENSION( kms:kme ) ,    INTENT(IN   ) :: fnm, fnp, dnw
-   REAL , DIMENSION( kms:kme ) ,    INTENT(IN   ) :: c1h, c2h, c1f, c2f
+   REAL , DIMENSION( kms:kme ) ,    INTENT(IN   ) :: c1h, c2h, c1f, c2f, c5h, c5f
 
    integer :: k
 
@@ -147,6 +152,7 @@ SUBROUTINE rk_step_prep  ( config_flags, rk_step,           &
 
    CALL calc_mu_uv ( config_flags,                  &
                      mu, mub, muu, muv,             &
+                     mub_p, muu_p, muv_p,           &
                      ids, ide, jds, jde, kds, kde,  &
                      ims, ime, jms, jme, kms, kme,  &
                      its, ite, jts, jte, kts, kte  )
@@ -154,13 +160,14 @@ SUBROUTINE rk_step_prep  ( config_flags, rk_step,           &
    CALL couple_momentum( muu, ru, u, msfuy,             &
                          muv, rv, v, msfvx, msfvx_inv,  &
                          mut, rw, w, msfty,             &
-                         c1h, c2h, c1f, c2f,            &
+                         muu_p, muv_p, mub_p,           &
+                         c1h, c2h, c1f, c2f, c5h, c5f,  &
                          ids, ide, jds, jde, kds, kde,  &
                          ims, ime, jms, jme, kms, kme,  &
                          its, ite, jts, jte, kts, kte  )
 
 !  new call, couples V with mu, also has correct map factors.  WCS, 3 june 2001
-   CALL calc_ww_cp ( u, v, mu, mub, c1h, c2h, ww,     &
+   CALL calc_ww_cp ( u, v, mu, mub, mub_p, c1h, c2h, c5h, ww,     &
                      rdx, rdy, msftx, msfty,          &
                      msfux, msfuy, msfvx, msfvx_inv,  &
                      msfvy, dnw,                      &
@@ -196,8 +203,8 @@ SUBROUTINE rk_tendency ( config_flags, rk_step,                           &
                          u, v, w, t, ph,                                  &
                          u_old, v_old, w_old, t_old, ph_old,              &
                          h_diabatic, phb,t_init,                          &
-                         mu_old, mu, mut, muu, muv, mub,                  &
-                         c1h, c2h, c1f, c2f,                              &
+                         mu_old, mu, mut, muu, muv, mub, muu_p, muv_p, mub_p, &
+                         c1h, c2h, c1f, c2f, c5h, c5f,                    &
                          al, ht, alt, p, pb, php, cqu, cqv, cqw,          &
                          u_base, v_base, t_base, qv_base, z_base,         &
                          msfux, msfuy, msfvx, msfvx_inv,                  &
@@ -300,7 +307,10 @@ SUBROUTINE rk_tendency ( config_flags, rk_step,                           &
                                                                     mub,     &
                                                                     muu,     &
                                                                     muv,     &
-                                                                    ht             
+                                                                    ht,      &
+                                                                    muu_p,   &
+                                                                    muv_p,   &
+                                                                    mub_p
 
    REAL , DIMENSION( kms:kme ) ,                 INTENT(IN   ) :: fnm,     &
                                                                   fnp,     &
@@ -314,7 +324,9 @@ SUBROUTINE rk_tendency ( config_flags, rk_step,                           &
                                                                   c1h,     &
                                                                   c2h,     &
                                                                   c1f,     &
-                                                                  c2f
+                                                                  c2f,     &
+                                                                  c5h,     &
+                                                                  c5f
 
    REAL ,                                      INTENT(IN   ) :: rdx,     &
                                                                 rdy,     &
@@ -437,8 +449,8 @@ SUBROUTINE rk_tendency ( config_flags, rk_step,                           &
 
    CALL WW_SPLIT(wwE, wwI,                         &
                  u,  v,  ww,                       &
-                 mut, rdnw, msfty,                 &
-                 c1f, c2f,                         &
+                 mut, mub_p, rdnw, msfty,          &
+                 c1f, c2f, c5f,                    &
                  rdx, rdy, msfux, msfuy,           &
                  msfvx, msfvy, dt,                 &
                  config_flags, rk_step,            &
@@ -461,8 +473,8 @@ SUBROUTINE rk_tendency ( config_flags, rk_step,                           &
 
 ! Estimate new temporary column mass
                         
-   CALL calc_mut_new ( u, v, c1h, c2h,                      &
-                       mut_old, muu, muv, mut_new,          &
+   CALL calc_mut_new ( u, v, c1h, c2h, c5h,                 &
+                       mut_old, muu, muv, mut_new, muu_p, muv_p,  &
                        dt, rdx, rdy, msftx, msfty,          &
                        msfux, msfuy, msfvx, msfvx_inv,      &
                        msfvy, rdnw,                         &
@@ -491,8 +503,8 @@ SUBROUTINE rk_tendency ( config_flags, rk_step,                           &
    IF( (rk_step == rk_order) .and. ( adv_opt == WENO_MOM ) ) THEN
 
      CALL advect_weno_u ( u, u , ru_tend, ru, rv, wwE,  &
-                          c1h, c2h,                     &
-                          mut, time_step, config_flags, &
+                          c1h, c2h, c5h,                &
+                          mut, mub_p, time_step, config_flags, &
                           msfux, msfuy, msfvx, msfvy,   &
                           msftx, msfty,                 &
                           fnm, fnp, rdx, rdy, rdnw,     &
@@ -503,8 +515,8 @@ SUBROUTINE rk_tendency ( config_flags, rk_step,                           &
    ELSE
 
      CALL advect_u ( u, u , ru_tend, ru, rv, wwE,  &
-                     c1h, c2h,                     &
-                     mut, time_step, config_flags, &
+                     c1h, c2h, c5h,                &
+                     mut, mub_p, time_step, config_flags, &
                      msfux, msfuy, msfvx, msfvy,   &
                      msftx, msfty,                 &
                      fnm, fnp, rdx, rdy, rdnw,     &
@@ -516,8 +528,8 @@ SUBROUTINE rk_tendency ( config_flags, rk_step,                           &
    IF( ieva ) THEN
 
      CALL advect_u_implicit ( u, u_old, ru_tend, ru, rv, wwI,  &
-                              c1h, c2h,                        &
-                              muu_old, muu, muu_new,           &
+                              c1h, c2h, c5h,                   &
+                              muu_old, muu, muu_new, muu_p,    &
                               config_flags,                    &
                               msfux, msfuy, msfvx, msfvy,      &
                               msftx, msfty,                    &
@@ -532,8 +544,8 @@ SUBROUTINE rk_tendency ( config_flags, rk_step,                           &
    IF( (rk_step == rk_order) .and. ( adv_opt == WENO_MOM ) ) THEN
 
       CALL advect_weno_v ( v, v , rv_tend, ru, rv, wwE,  &
-                           c1h, c2h,                     &
-                           mut, time_step, config_flags, &
+                           c1h, c2h, c5h,                &
+                           mut, mub_p, time_step, config_flags, &
                            msfux, msfuy, msfvx, msfvy,   &
                            msftx, msfty,                 &
                            fnm, fnp, rdx, rdy, rdnw,     &
@@ -544,8 +556,8 @@ SUBROUTINE rk_tendency ( config_flags, rk_step,                           &
    ELSE
 
      CALL advect_v ( v, v , rv_tend, ru, rv, wwE,  &
-                     c1h, c2h,                     &
-                     mut, time_step, config_flags, &
+                     c1h, c2h, c5h,                &
+                     mut, mub_p, time_step, config_flags, &
                      msfux, msfuy, msfvx, msfvy,   &
                      msftx, msfty,                 &
                      fnm, fnp, rdx, rdy, rdnw,     &
@@ -557,8 +569,8 @@ SUBROUTINE rk_tendency ( config_flags, rk_step,                           &
    IF( ieva ) THEN
      
      CALL advect_v_implicit ( v, v_old, rv_tend, ru, rv, wwI,  &
-                              c1h, c2h,                        &
-                              muv_old, muv, muv_new,           &
+                              c1h, c2h, c5h,                   &
+                              muv_old, muv, muv_new, muv_p,    &
                               config_flags,                    &
                               msfux, msfuy, msfvx, msfvy,      &
                               msftx, msfty,                    &
@@ -637,8 +649,8 @@ SUBROUTINE rk_tendency ( config_flags, rk_step,                           &
    IF( ieva ) THEN
       
      CALL advect_s_implicit ( t, t_old, t_tend, ru, rv, wwI,  &
-                              c1h, c2h,                       &
-                              mut_old, mut, mut_new,          &
+                              c1h, c2h, c5h,                  &
+                              mut_old, mut, mut_new, mub_p,   &
                               config_flags,                   &
                               msfux, msfuy, msfvx, msfvy,     &
                               msftx, msfty,                   &
@@ -666,8 +678,8 @@ SUBROUTINE rk_tendency ( config_flags, rk_step,                           &
    END IF
 
    CALL rhs_ph( ph_tend, u, v, wwE, ph, ph, phb, w, &
-                mut, muu, muv,                     &
-                c1f, c2f,                          &
+                mut, muu, muv, mub_p, muu_p, muv_p,&
+                c1f, c2f, c5f,                     &
                 fnm, fnp,                          &
                 rdnw, cfn, cfn1, rdx, rdy,         &
                 msfux, msfuy, msfvx,               &
@@ -683,8 +695,8 @@ SUBROUTINE rk_tendency ( config_flags, rk_step,                           &
       
         CALL advect_ph_implicit ( ph, ph_old, ph_tend, phb,       &
                                   ru, rv, wwE, wwI, w,            & 
-                                  c1f, c2f,                       &
-                                  mut, config_flags,              &
+                                  c1f, c2f, c5f,                  &
+                                  mut, mub_p, config_flags,       &
                                   msfux, msfuy, msfvx, msfvy,     &
                                   msftx, msfty,                   &
                                   fnm, fnp,                       &
@@ -699,8 +711,8 @@ SUBROUTINE rk_tendency ( config_flags, rk_step,                           &
        CALL advect_w_implicit ( w, w_old, rw_tend,              &
                                 ru_tend, rv_tend, ht, wwI,      &
                                 ph, ph_old, ph_tend,            &
-                                c1f, c2f, cf1, cf2, cf3,        &
-                                mut_old, mut, mut_new,          &
+                                c1f, c2f, c5f, cf1, cf2, cf3,   &
+                                mut_old, mut, mut_new, mub_p,   &
                                 config_flags,                   &
                                 msfux, msfuy, msfvx, msfvy,     &
                                 msftx, msfty,                   &
@@ -716,7 +728,8 @@ SUBROUTINE rk_tendency ( config_flags, rk_step,                           &
 
    CALL horizontal_pressure_gradient( ru_tend,rv_tend,                 &
                                        ph,alt,p,pb,al,php,cqu,cqv,     &
-                                       muu,muv,mu,c1h,c2h,fnm,fnp,rdnw,&
+                                       muu,muv,mu,muu_p,muv_p,mub_p,   &
+                                       c1h,c2h,c5h,fnm,fnp,rdnw,       &
                                        cf1,cf2,cf3,cfn,cfn1,           &
                                        rdx,rdy,msfux,msfuy,            &
                                        msfvx,msfvy,msftx,msfty,        &
@@ -727,8 +740,8 @@ SUBROUTINE rk_tendency ( config_flags, rk_step,                           &
                                        its, ite, jts, jte, kts, kte   )
 
    IF (non_hydrostatic) THEN
-        CALL pg_buoy_w( rw_tend, p, cqw, mu, mub,       &
-                        c1f,c2f,                        &
+        CALL pg_buoy_w( rw_tend, p, cqw, mu, mub, mub_p,&
+                        c1f,c2f,c5f,                    &
                         rdnw, rdn, g, msftx, msfty,     &
                         ids, ide, jds, jde, kds, kde,   &
                         ims, ime, jms, jme, kms, kme,   &
@@ -737,7 +750,7 @@ SUBROUTINE rk_tendency ( config_flags, rk_step,                           &
 
    CALL w_damp   ( rw_tend, max_vert_cfl,             &
                     max_horiz_cfl,                    &
-                    u, v, ww, w, mut, c1f, c2f, rdnw, &
+                    u, v, ww, w, mut, mub_p, c1f, c2f, c5f, rdnw, &
                     rdx, rdy, msfux, msfuy, msfvx,    &
                     msfvy, dt, config_flags,          &
                     ids, ide, jds, jde, kds, kde,     &
@@ -750,7 +763,8 @@ SUBROUTINE rk_tendency ( config_flags, rk_step,                           &
                                      ru_tend,  rv_tend,  rw_tend,  &
                                      config_flags,                 &
                                      u_base, v_base, z_base,       &
-                                     muu, muv, c1h, c2h, phb, ph,  &
+                                     muu, muv, muu_p, muv_p,       &
+                                     c1h, c2h, c5h, phb, ph,       &
                                      msftx, msfty, msfux, msfuy,   &
                                      msfvx, msfvy,                 &
                                      f, e, sina, cosa, fnm, fnp,   &
@@ -801,8 +815,8 @@ SUBROUTINE rk_tendency ( config_flags, rk_step,                           &
 
     diff_opt1 : IF (config_flags%diff_opt .eq. 1) THEN
    
-        CALL horizontal_diffusion ('u', u, ru_tendf, mut,               &
-                                        c1h, c2h, config_flags,         &
+        CALL horizontal_diffusion ('u', u, ru_tendf, mut, mub_p,        &
+                                        c1h, c2h, c5h, config_flags,    &
                                         msfux, msfuy, msfvx, msfvx_inv, &
                                         msfvy,msftx, msfty,             &
                                         khdif, xkmhd, rdx, rdy,         &
@@ -810,8 +824,8 @@ SUBROUTINE rk_tendency ( config_flags, rk_step,                           &
                                         ims, ime, jms, jme, kms, kme,   &
                                         its, ite, jts, jte, kts, kte   )
 
-        CALL horizontal_diffusion ('v', v, rv_tendf, mut,               &
-                                        c1h, c2h, config_flags,         &
+        CALL horizontal_diffusion ('v', v, rv_tendf, mut, mub_p,        &
+                                        c1h, c2h, c5h, config_flags,    &
                                         msfux, msfuy, msfvx, msfvx_inv, &
                                         msfvy,msftx, msfty,             &
                                         khdif, xkmhd, rdx, rdy,         &
@@ -819,8 +833,8 @@ SUBROUTINE rk_tendency ( config_flags, rk_step,                           &
                                         ims, ime, jms, jme, kms, kme,   &
                                         its, ite, jts, jte, kts, kte   )
 
-        CALL horizontal_diffusion ('w', w, rw_tendf, mut,               &
-                                        c1f, c2f, config_flags,         &
+        CALL horizontal_diffusion ('w', w, rw_tendf, mut, mub_p,        &
+                                        c1f, c2f, c5f, config_flags,    &
                                         msfux, msfuy, msfvx, msfvx_inv, &
                                         msfvy,msftx, msfty,             &
                                         khdif, xkmhd, rdx, rdy,         &
@@ -829,8 +843,8 @@ SUBROUTINE rk_tendency ( config_flags, rk_step,                           &
                                         its, ite, jts, jte, kts, kte   )
 
         khdq = 3.*khdif
-        CALL horizontal_diffusion_3dmp ( 'm', t, t_tendf, mut,            &
-                                         c1h, c2h,                        &
+        CALL horizontal_diffusion_3dmp ( 'm', t, t_tendf, mut, mub_p,     &
+                                         c1h, c2h, c5h,                   &
                                          config_flags, t_init,            &
                                          msfux, msfuy, msfvx, msfvx_inv,  &
                                          msfvy, msftx, msfty,             &
@@ -842,31 +856,31 @@ SUBROUTINE rk_tendency ( config_flags, rk_step,                           &
         pbl_test : IF (config_flags%bl_pbl_physics .eq. 0) THEN
 
           CALL vertical_diffusion_u ( u, ru_tendf, config_flags,      &
-                                      u_base, c1h, c2h,               &
-                                      alt, muu, rdn, rdnw, kvdif,     &
+                                      u_base, c1h, c2h, c5h,          &
+                                      alt, muu, muu_p, rdn, rdnw, kvdif,     &
                                       ids, ide, jds, jde, kds, kde,   &
                                       ims, ime, jms, jme, kms, kme,   &
                                       its, ite, jts, jte, kts, kte   )
 
           CALL vertical_diffusion_v ( v, rv_tendf, config_flags,      &
-                                      v_base, c1h, c2h,               &
-                                      alt, muv, rdn, rdnw, kvdif,     &
+                                      v_base, c1h, c2h, c5h,          &
+                                      alt, muv, muv_p, rdn, rdnw, kvdif,     &
                                       ids, ide, jds, jde, kds, kde,   &
                                       ims, ime, jms, jme, kms, kme,   &
                                       its, ite, jts, jte, kts, kte   )
 
           IF (non_hydrostatic)                                           &
           CALL vertical_diffusion ( 'w', w, rw_tendf, config_flags,      &
-                                    c1f, c2f,                            &
-                                    alt, mut, rdn, rdnw, kvdif,          &
+                                    c1f, c2f, c5f,                       &
+                                    alt, mut, mub_p, rdn, rdnw, kvdif,   &
                                     ids, ide, jds, jde, kds, kde,        &
                                     ims, ime, jms, jme, kms, kme,        &
                                     its, ite, jts, jte, kts, kte        )
 
           kvdq = 3.*kvdif
           CALL vertical_diffusion_3dmp ( t, t_tendf, config_flags, t_init,     &
-                                         c1h, c2h,                             &
-                                         alt, mut, rdn, rdnw, kvdq ,           &
+                                         c1h, c2h, c5h,                        &
+                                         alt, mut, mub_p, rdn, rdnw, kvdq ,    &
                                          ids, ide, jds, jde, kds, kde,         &
                                          ims, ime, jms, jme, kms, kme,         &
                                          its, ite, jts, jte, kts, kte         )
@@ -879,8 +893,8 @@ SUBROUTINE rk_tendency ( config_flags, rk_step,                           &
 
     IF ( diff_6th_opt .NE. 0 ) THEN
 
-      CALL sixth_order_diffusion( 'u', u, ru_tendf, mut, dt,          &
-                                       config_flags, c1h, c2h,        &
+      CALL sixth_order_diffusion( 'u', u, ru_tendf, mut, mub_p, dt,   &
+                                       config_flags, c1h, c2h, c5h,   &
                                        diff_6th_opt, diff_6th_factor, &
                                        phb, ph,                       &
                                        rdx, rdy,                      &
@@ -891,8 +905,8 @@ SUBROUTINE rk_tendency ( config_flags, rk_step,                           &
                                        ims, ime, jms, jme, kms, kme,  &
                                        its, ite, jts, jte, kts, kte )
 
-      CALL sixth_order_diffusion( 'v', v, rv_tendf, mut, dt,          &
-                                       config_flags, c1h, c2h,        &
+      CALL sixth_order_diffusion( 'v', v, rv_tendf, mut, mub_p, dt,   &
+                                       config_flags, c1h, c2h, c5h,   &
                                        diff_6th_opt, diff_6th_factor, &
                                        phb, ph,                       &
                                        rdx, rdy,                      &
@@ -904,8 +918,8 @@ SUBROUTINE rk_tendency ( config_flags, rk_step,                           &
                                        its, ite, jts, jte, kts, kte )
 
       IF (non_hydrostatic)                                            &
-      CALL sixth_order_diffusion( 'w', w, rw_tendf, mut, dt,          &
-                                       config_flags, c1f, c2f,        &
+      CALL sixth_order_diffusion( 'w', w, rw_tendf, mut, mub_p, dt,   &
+                                       config_flags, c1f, c2f, c5f,   &
                                        diff_6th_opt, diff_6th_factor, &
                                        phb, ph,                       &
                                        rdx, rdy,                      &
@@ -916,8 +930,8 @@ SUBROUTINE rk_tendency ( config_flags, rk_step,                           &
                                        ims, ime, jms, jme, kms, kme,  &
                                        its, ite, jts, jte, kts, kte )
 
-      CALL sixth_order_diffusion( 'm', t,  t_tendf, mut, dt,          &
-                                       config_flags, c1h, c2h,        &
+      CALL sixth_order_diffusion( 'm', t,  t_tendf, mut, mub_p, dt,   &
+                                       config_flags, c1h, c2h, c5h,   &
                                        diff_6th_opt, diff_6th_factor, &
                                        phb, ph,                       &
                                        rdx, rdy,                      &
@@ -934,8 +948,8 @@ SUBROUTINE rk_tendency ( config_flags, rk_step,                           &
        CALL rk_rayleigh_damp( ru_tendf, rv_tendf,              &
                               rw_tendf, t_tendf,               &
                               u, v, w, t, t_init,              &
-                              c1h, c2h, c1f, c2f,              &
-                              mut, muu, muv, ph, phb,          &
+                              c1h, c2h, c1f, c2f, c5h, c5f,    &
+                              mut, muu, muv, mub_p, muu_p, muv_p, ph, phb,  &
                               u_base, v_base, t_base, z_base,  &
                               dampcoef, zdamp,                 &
                               ids, ide, jds, jde, kds, kde,    &
@@ -944,7 +958,7 @@ SUBROUTINE rk_tendency ( config_flags, rk_step,                           &
 
     IF( rad_nudge .eq. 1 )                                     &
        CALL theta_relaxation( t_tendf, t, t_init,              &
-                              mut, c1h, c2h, ph, phb,          &
+                              mut, mub_p, c1h, c2h, c5h, ph, phb,           &
                               t_base, z_base,                  &
                               ids, ide, jds, jde, kds, kde,    &
                               ims, ime, jms, jme, kms, kme,    &
@@ -959,8 +973,8 @@ END SUBROUTINE rk_tendency
 SUBROUTINE rk_addtend_dry ( ru_tend, rv_tend, rw_tend, ph_tend, t_tend,      &
                             ru_tendf, rv_tendf, rw_tendf, ph_tendf, t_tendf, &
                             u_save, v_save, w_save, ph_save, t_save,         &
-                            mu_tend, mu_tendf, rk_step, c1, c2,              &
-                            h_diabatic, mut, msftx, msfty, msfux, msfuy,     &
+                            mu_tend, mu_tendf, rk_step, c1, c2, c5,          &
+                            h_diabatic, mut, mub_p, msftx, msfty, msfux, msfuy,     &
                             msfvx, msfvx_inv, msfvy,                         &
                             ids,ide, jds,jde, kds,kde,                       &
                             ims,ime, jms,jme, kms,kme,                       &
@@ -1005,9 +1019,10 @@ SUBROUTINE rk_addtend_dry ( ru_tend, rv_tend, rw_tend, ph_tend, t_tend,      &
                                                                     msfuy,     &
                                                                     msfvx,     &
                                                                     msfvx_inv, &
-                                                                    msfvy
+                                                                    msfvy,     &
+                                                                    mub_p
 
-   REAL , DIMENSION( kms:kme ) ,         INTENT(IN   ) :: c1, c2
+   REAL , DIMENSION( kms:kme ) ,         INTENT(IN   ) :: c1, c2, c5
 
 ! Local
    INTEGER :: i, j, k
@@ -1076,7 +1091,7 @@ SUBROUTINE rk_addtend_dry ( ru_tend, rv_tend, rw_tend, ph_tend, t_tend,      &
      IF(rk_step == 1)t_tendf(i,k,j) = t_tendf(i,k,j) +  t_save(i,k,j)
      ! divide by my to couple theta
       t_tend(i,k,j) =  t_tend(i,k,j) +  t_tendf(i,k,j)/msfty(i,j)  &
-                                     +  (c1(k)*mut(i,j)+c2(k))*h_diabatic(i,k,j)/msfty(i,j)
+                                     +  (c1(k)*(mut(i,j)-mub_p(i,j))+c2(k)+c5(k)*mub_p(i,j))*h_diabatic(i,k,j)/msfty(i,j)
      ! divide by my to couple heating
    ENDDO
    ENDDO
@@ -1098,8 +1113,8 @@ SUBROUTINE rk_scalar_tend ( scs, sce, config_flags,          &
                             rk_step, dt_step,                &
                             ru, rv, ww, wwE, wwI,            &  
                             u_old, v_old,                    &  
-                            mut, mub, mu_old,                &
-                            c1h, c2h, c1f, c2f, alt,         &
+                            mut, mub, mu_old, mub_p,         &
+                            c1h, c2h, c1f, c2f, c5h, c5f, alt,  &
                             scalar_old, scalar,              &
                             scalar_tends, advect_tend,       &
                             h_tendency, z_tendency,          &
@@ -1159,8 +1174,8 @@ SUBROUTINE rk_scalar_tend ( scs, sce, config_flags,          &
                                                                   rdnw, &
                                                                   base
 
-   REAL , DIMENSION( kms:kme ) ,                 INTENT(IN   ) :: c1h, c2h
-   REAL , DIMENSION( kms:kme ) ,                 INTENT(IN   ) :: c1f, c2f
+   REAL , DIMENSION( kms:kme ) ,                 INTENT(IN   ) :: c1h, c2h, c5h
+   REAL , DIMENSION( kms:kme ) ,                 INTENT(IN   ) :: c1f, c2f, c5f
 
    REAL , DIMENSION( ims:ime , jms:jme ) ,       INTENT(IN   ) :: msfux,    &
                                                                   msfuy,    &
@@ -1171,7 +1186,8 @@ SUBROUTINE rk_scalar_tend ( scs, sce, config_flags,          &
                                                                   msfty,    &
                                                                   mub,     &
                                                                   mut,     &
-                                                                  mu_old
+                                                                  mu_old,  &
+                                                                  mub_p
 
    REAL ,                                        INTENT(IN   ) :: rdx,     &
                                                                   rdy,     &
@@ -1221,8 +1237,8 @@ SUBROUTINE rk_scalar_tend ( scs, sce, config_flags,          &
 
    CALL WW_SPLIT(wwE, wwI,                         &
                  u_old,   v_old,    ww,            &
-                 mut, rdnw, msfty,                 &
-                 c1f, c2f,                         &
+                 mut, mub_p, rdnw, msfty,          &
+                 c1f, c2f, c5f,                    &
                  rdx, rdy, msfux, msfuy,           &
                  msfvx, msfvy, dt,                 &
                  config_flags, rk_step,            &
@@ -1269,8 +1285,8 @@ SUBROUTINE rk_scalar_tend ( scs, sce, config_flags,          &
                                       advect_tend(ims,kms,jms),           &
                                       h_tendency(ims,kms,jms),            &
                                       z_tendency(ims,kms,jms),            &
-                                      ru, rv, wwE, c1h, c2h,              &
-                                      mut, mub, mu_old,                   &
+                                      ru, rv, wwE, c1h, c2h, c5h,         &
+                                      mut, mub, mu_old, mub_p,            &
                                       time_step, config_flags, tenddec,   &
                                       msfux, msfuy, msfvx, msfvy,         &
                                       msftx, msfty, fnm, fnp,             &
@@ -1286,8 +1302,8 @@ SUBROUTINE rk_scalar_tend ( scs, sce, config_flags,          &
                                         advect_tend(ims,kms,jms),           &
                                         h_tendency(ims,kms,jms),            &
                                         z_tendency(ims,kms,jms),            &
-                                        ru, rv, wwE, wwI, c1h, c2h,         &
-                                        mut, mub, mu_old,                   &
+                                        ru, rv, wwE, wwI, c1h, c2h, c5h,    &
+                                        mut, mub, mu_old, mub_p,            &
                                         config_flags, tenddec,              &
                                         msfux, msfuy, msfvx, msfvy,         &
                                         msftx, msfty, fnm, fnp,             &
@@ -1316,8 +1332,8 @@ SUBROUTINE rk_scalar_tend ( scs, sce, config_flags,          &
         CALL advect_scalar_wenopd   ( scalar(ims,kms,jms,im),             &
                                       scalar_old(ims,kms,jms,im),         &
                                       advect_tend(ims,kms,jms),           &
-                                      ru, rv, wwE, c1h, c2h,              &
-                                      mut, mub, mu_old,                   &
+                                      ru, rv, wwE, c1h, c2h, c5h,         &
+                                      mut, mub, mu_old, mub_p,            &
                                       time_step, config_flags,            &
                                       msfux, msfuy, msfvx, msfvy,         &
                                       msftx, msfty, fnm, fnp,             &
@@ -1349,8 +1365,8 @@ SUBROUTINE rk_scalar_tend ( scs, sce, config_flags,          &
                                 scalar_old(ims,kms,jms,im),     &
                                 advect_tend(ims,kms,jms),       &
                                 ru, rv, wwI,                    &
-                                c1h, c2h,                       &
-                                mut_old, mut, mut,              &
+                                c1h, c2h, c5h,                  &
+                                mut_old, mut, mut, mub_p,       &
                                 config_flags,                   &
                                 msfux, msfuy, msfvx, msfvy,     &
                                 msftx, msfty,                   &
@@ -1381,8 +1397,8 @@ SUBROUTINE rk_scalar_tend ( scs, sce, config_flags,          &
 
          IF (.not. mix2_off)                                                   &
            CALL horizontal_diffusion ( 'm', scalar(ims,kms,jms,im),            &
-                                            scalar_tends(ims,kms,jms,im), mut, &
-                                            c1h, c2h, config_flags,            &
+                                            scalar_tends(ims,kms,jms,im), mut, mub_p, &
+                                            c1h, c2h, c5h, config_flags,       &
                                             msfux, msfuy, msfvx, msfvx_inv,    &
                                             msfvy, msftx, msfty,               &
                                             khdq , xkmhd, rdx, rdy,            &
@@ -1396,8 +1412,8 @@ SUBROUTINE rk_scalar_tend ( scs, sce, config_flags,          &
 
               CALL vertical_diffusion_mp ( scalar(ims,kms,jms,im),       &
                                            scalar_tends(ims,kms,jms,im), &
-                                           config_flags, base, c1h, c2h, &
-                                           alt, mut, rdn, rdnw, kvdq ,   &
+                                           config_flags, base, c1h, c2h, c5h,  &
+                                           alt, mut, mub_p, rdn, rdnw, kvdq ,  &
                                            ids, ide, jds, jde, kds, kde, &
                                            ims, ime, jms, jme, kms, kme, &
                                            its, ite, jts, jte, kts, kte )
@@ -1406,8 +1422,8 @@ SUBROUTINE rk_scalar_tend ( scs, sce, config_flags,          &
 
               CALL vertical_diffusion (  'm', scalar(ims,kms,jms,im),       &
                                               scalar_tends(ims,kms,jms,im), &
-                                              config_flags, c1h, c2h,       &
-                                              alt, mut, rdn, rdnw, kvdq,    &
+                                              config_flags, c1h, c2h, c5h,  &
+                                              alt, mut, mub_p, rdn, rdnw, kvdq,    &
                                               ids, ide, jds, jde, kds, kde, &
                                               ims, ime, jms, jme, kms, kme, &
                                               its, ite, jts, jte, kts, kte )
@@ -1422,8 +1438,8 @@ SUBROUTINE rk_scalar_tend ( scs, sce, config_flags,          &
 
          CALL sixth_order_diffusion( 'm', scalar(ims,kms,jms,im),        &
                                           scalar_tends(ims,kms,jms,im),  &
-                                          mut, dt_step,                  &
-                                          config_flags, c1h, c2h,        &
+                                          mut, mub_p, dt_step,           &
+                                          config_flags, c1h, c2h, c5h,   &
                                           diff_6th_opt, diff_6th_factor, &
                                           phb, ph,                       &
                                           rdx, rdy,                      &
@@ -1444,7 +1460,7 @@ END SUBROUTINE rk_scalar_tend
 !-------------------------------------------------------------------------------
 
 SUBROUTINE q_diabatic_add ( scs, sce,                        &
-                            dt, mut, c1, c2,                 &
+                            dt, mut, mub_p, c1, c2, c5,      &
                             qv_diabatic, qc_diabatic,        &
                             scalar_tends,                    &
                             ids, ide, jds, jde, kds, kde,    &
@@ -1461,9 +1477,9 @@ SUBROUTINE q_diabatic_add ( scs, sce,                        &
                                              its, ite, jts, jte, kts, kte
 
    REAL,     DIMENSION( ims:ime, jms:jme )                        , &
-             INTENT(IN   )   ::                                 mut
+             INTENT(IN   )   ::                                 mut, mub_p
 
-   REAL , DIMENSION( kms:kme ) , INTENT(IN   ) :: c1, c2
+   REAL , DIMENSION( kms:kme ) , INTENT(IN   ) :: c1, c2, c5
 
    REAL, DIMENSION(ims:ime, kms:kme, jms:jme ),                &
                                          INTENT(IN   )  :: qv_diabatic, qc_diabatic
@@ -1493,7 +1509,7 @@ SUBROUTINE q_diabatic_add ( scs, sce,                        &
        DO j = jts,MIN(jte,jde-1)
        DO k = kts,kte-1
        DO i = its,MIN(ite,ide-1)
-         scalar_tends(i,k,j,im) = scalar_tends(i,k,j,im) + qv_diabatic(i,k,j)*(c1(k)*mut(I,J)+c2(k))
+         scalar_tends(i,k,j,im) = scalar_tends(i,k,j,im) + qv_diabatic(i,k,j)*(c1(k)*(mut(I,J)-mub_p(I,J))+c2(k)+c5(k)*mub_p(I,J))
        ENDDO
        ENDDO
        ENDDO
@@ -1503,7 +1519,7 @@ SUBROUTINE q_diabatic_add ( scs, sce,                        &
        DO j = jts,MIN(jte,jde-1)
        DO k = kts,kte-1
        DO i = its,MIN(ite,ide-1)
-         scalar_tends(i,k,j,im) = scalar_tends(i,k,j,im) + qc_diabatic(i,k,j)*(c1(k)*mut(I,J)+c2(k))
+         scalar_tends(i,k,j,im) = scalar_tends(i,k,j,im) + qc_diabatic(i,k,j)*(c1(k)*(mut(I,J)-mub_p(I,J))+c2(k)+c5(k)*mub_p(I,J))
        ENDDO
        ENDDO
        ENDDO
@@ -1583,14 +1599,13 @@ END SUBROUTINE q_diabatic_subtr
 
 
 !-------------------------------------------------------------------------------
-
 SUBROUTINE rk_update_scalar( scs, sce,                      &
                              scalar_1, scalar_2, sc_tend,   &
                              advh_t, advz_t,                &
                              advect_tend,                   &
                              h_tendency, z_tendency,        &
-                             msftx, msfty, c1, c2,          &
-                             mu_old, mu_new, mu_base,       &
+                             msftx, msfty, c1, c2, c5,      &
+                             mu_old, mu_new, mu_base, mub_p,  &
                              rk_step, dt, spec_zone,        &
                              config_flags,                  &
                              tenddec,                      &
@@ -1630,9 +1645,10 @@ SUBROUTINE rk_update_scalar( scs, sce,                      &
                                                           mu_new,  &
                                                           mu_base, &
                                                           msftx,   &
-                                                          msfty
+                                                          msfty,   &
+                                                          mub_p
 
-   REAL, DIMENSION(kms:kme ), INTENT(IN   ) ::  c1, c2
+   REAL, DIMENSION(kms:kme ), INTENT(IN   ) ::  c1, c2, c5
 
    INTEGER :: i,j,k,im
    REAL    :: sc_middle, msfsq
@@ -1712,16 +1728,16 @@ SUBROUTINE rk_update_scalar( scs, sce,                      &
       DO  j = jts, min(jte,jde-1)
 
       DO  i = its, min(ite,ide-1)
-        MUOLD(i) = MU_OLD(i,j) + MU_BASE(i,j)
-        MUNEW(i) = MU_NEW(i,j) + MU_BASE(i,j)
+        MUOLD(i) = MU_OLD(i,j) + MU_BASE(i,j) - MUB_P(i,j)
+        MUNEW(i) = MU_NEW(i,j) + MU_BASE(i,j) - MUB_P(i,j)
       ENDDO
 
       DO  k = kts, min(kte,kde-1)
       DO  i = its, min(ite,ide-1)
 
         scalar_1(i,k,j,im) = scalar_2(i,k,j,im)
-        scalar_2(i,k,j,im) = ((c1(k)*muold(i)+c2(k))*scalar_1(i,k,j,im)   &
-                             + dt*tendency(i,k,j))/(c1(k)*munew(i)+c2(k))
+        scalar_2(i,k,j,im) = ((c1(k)*muold(i)+c2(k)+c5(k)*mub_p(i,j))*scalar_1(i,k,j,im)   &
+                             + dt*tendency(i,k,j))/(c1(k)*munew(i)+c2(k)+c5(k)*mub_p(i,j))
 
       ENDDO
       ENDDO
@@ -1763,15 +1779,15 @@ SUBROUTINE rk_update_scalar( scs, sce,                      &
       DO  j = jts, min(jte,jde-1)
 
       DO  i = its, min(ite,ide-1)
-        MUOLD(i) = MU_OLD(i,j) + MU_BASE(i,j)
-        MUNEW(i) = MU_NEW(i,j) + MU_BASE(i,j)
+        MUOLD(i) = MU_OLD(i,j) + MU_BASE(i,j) - MUB_P(i,j)
+        MUNEW(i) = MU_NEW(i,j) + MU_BASE(i,j) - MUB_P(i,j)
       ENDDO
 
       DO  k = kts, min(kte,kde-1)
       DO  i = its, min(ite,ide-1)
 
-        scalar_2(i,k,j,im) = ((c1(k)*muold(i)+c2(k))*scalar_1(i,k,j,im)   &
-                             + dt*tendency(i,k,j))/(c1(k)*munew(i)+c2(k))
+        scalar_2(i,k,j,im) = ((c1(k)*muold(i)+c2(k)+c5(k)*mub_p(i,j))*scalar_1(i,k,j,im)   &
+                             + dt*tendency(i,k,j))/(c1(k)*munew(i)+c2(k)+c5(k)*mub_p(i,j))
 
       ENDDO
       ENDDO
@@ -1782,8 +1798,8 @@ SUBROUTINE rk_update_scalar( scs, sce,                      &
           DO  k = kts, min(kte,kde-1)
           DO  i = its, min(ite,ide-1)
 
-            advh_t(i,k,j) = advh_t(i,k,j) + (dt*h_tendency(i,k,j)* msfty(i,j))/(c1(k)*munew(i)+c2(k))
-            advz_t(i,k,j) = advz_t(i,k,j) + (dt*z_tendency(i,k,j)* msfty(i,j))/(c1(k)*munew(i)+c2(k))
+            advh_t(i,k,j) = advh_t(i,k,j) + (dt*h_tendency(i,k,j)* msfty(i,j))/(c1(k)*munew(i)+c2(k)+c5(k)*mub_p(i,j))
+            advz_t(i,k,j) = advz_t(i,k,j) + (dt*z_tendency(i,k,j)* msfty(i,j))/(c1(k)*munew(i)+c2(k)+c5(k)*mub_p(i,j))
 
           ENDDO
           ENDDO
@@ -1799,11 +1815,10 @@ SUBROUTINE rk_update_scalar( scs, sce,                      &
 END SUBROUTINE rk_update_scalar
 
 !-------------------------------------------------------------------------------
-
 SUBROUTINE rk_update_scalar_pd( scs, sce,                      &
                                 scalar, sc_tend,               &
-                                c1, c2,                        &
-                                mu_old, mu_new, mu_base,       &
+                                c1, c2, c5,                    &
+                                mu_old, mu_new, mu_base, mub_p, &
                                 rk_step, dt, spec_zone,        &
                                 config_flags,                  &
                                 ids, ide, jds, jde, kds, kde,  &
@@ -1829,9 +1844,10 @@ SUBROUTINE rk_update_scalar_pd( scs, sce,                      &
 
    REAL, DIMENSION(ims:ime, jms:jme  ), INTENT(IN   ) ::  mu_old,  &
                                                           mu_new,  &
-                                                          mu_base
+                                                          mu_base, &
+                                                          mub_p
 
-   REAL, DIMENSION(kms:kme ), INTENT(IN   ) ::  c1, c2
+   REAL, DIMENSION(kms:kme ), INTENT(IN   ) ::  c1, c2, c5
 
    INTEGER :: i,j,k,im
    REAL    :: sc_middle, msfsq
@@ -1898,15 +1914,15 @@ SUBROUTINE rk_update_scalar_pd( scs, sce,                      &
       DO  j = jts, min(jte,jde-1)
 
       DO  i = its, min(ite,ide-1)
-        MUOLD(i) = MU_OLD(i,j) + MU_BASE(i,j)
-        MUNEW(i) = MU_NEW(i,j) + MU_BASE(i,j)
+        MUOLD(i) = MU_OLD(i,j) + MU_BASE(i,j) - MUB_P(i,j)
+        MUNEW(i) = MU_NEW(i,j) + MU_BASE(i,j) - MUB_P(i,j)
       ENDDO
 
       DO  k = kts, min(kte,kde-1)
       DO  i = its, min(ite,ide-1)
 
-        scalar(i,k,j,im) = ((c1(k)*muold(i)+c2(k))*scalar(i,k,j,im)   &
-                             + dt*tendency(i,k,j))/(c1(k)*munew(i)+c2(k))
+        scalar(i,k,j,im) = ((c1(k)*muold(i)+c2(k)+c5(k)*mub_p(i,j))*scalar(i,k,j,im)   &
+                             + dt*tendency(i,k,j))/(c1(k)*munew(i)+c2(k)+c5(k)*mub_p(i,j))
       ENDDO
       ENDDO
       ENDDO
@@ -2076,8 +2092,9 @@ end subroutine dump_data
 
 !-----------------------------------------------------------------------
 
-SUBROUTINE calculate_phy_tend (config_flags,c1,c2,                     &
+SUBROUTINE calculate_phy_tend (config_flags,c1,c2,c5,                  &
                      mut,muu,muv,pi3d,                                 &
+                     mub_p,muu_p,muv_p,                                &
                      RTHRATEN,                                         &
                      RUBLTEN,RVBLTEN,RTHBLTEN,                         &
                      RQVBLTEN,RQCBLTEN,RQIBLTEN,                       &
@@ -2116,12 +2133,15 @@ SUBROUTINE calculate_phy_tend (config_flags,c1,c2,                     &
                 INTENT(IN   )   ::                               pi3d
 
       REAL,     DIMENSION( kms:kme )                                 , &
-                INTENT(IN   )   ::                               c1, c2
+                INTENT(IN   )   ::                               c1, c2, c5
                                                                  
       REAL,     DIMENSION( ims:ime, jms:jme )                        , &
                 INTENT(IN   )   ::                                mut, &
                                                                   muu, &
-                                                                  muv
+                                                                  muv, &
+                                                                  mub_p, &
+                                                                  muu_p, &
+                                                                  muv_p
       
                                                            
 ! radiation
@@ -2240,7 +2260,7 @@ SUBROUTINE calculate_phy_tend (config_flags,c1,c2,                     &
       DO J=jts,jtf
       DO K=kts,ktf
       DO I=its,itf
-         RTHRATEN(I,K,J)=(c1(k)*mut(I,J)+c2(k))*RTHRATEN(I,K,J)
+         RTHRATEN(I,K,J)=(c1(k)*(mut(I,J)-mub_p(I,j))+c2(k)+c5(k)*mub_p(I,J))*RTHRATEN(I,K,J)
       ENDDO
       ENDDO
       ENDDO
@@ -2254,10 +2274,10 @@ SUBROUTINE calculate_phy_tend (config_flags,c1,c2,                     &
       DO J=jts,jtf
       DO K=kts,ktf
       DO I=its,itf
-         RUCUTEN(I,K,J) =(c1(k)*mut(I,J)+c2(k))*RUCUTEN(I,K,J)
-         RVCUTEN(I,K,J) =(c1(k)*mut(I,J)+c2(k))*RVCUTEN(I,K,J)
-         RTHCUTEN(I,K,J)=(c1(k)*mut(I,J)+c2(k))*RTHCUTEN(I,K,J)
-         RQVCUTEN(I,K,J)=(c1(k)*mut(I,J)+c2(k))*RQVCUTEN(I,K,J)
+         RUCUTEN(I,K,J) =(c1(k)*(mut(I,J)-mub_p(I,J))+c2(k)+c5(k)*mub_p(I,J))*RUCUTEN(I,K,J)
+         RVCUTEN(I,K,J) =(c1(k)*(mut(I,J)-mub_p(I,J))+c2(k)+c5(k)*mub_p(I,J))*RVCUTEN(I,K,J)
+         RTHCUTEN(I,K,J)=(c1(k)*(mut(I,J)-mub_p(I,J))+c2(k)+c5(k)*mub_p(I,J))*RTHCUTEN(I,K,J)
+         RQVCUTEN(I,K,J)=(c1(k)*(mut(I,J)-mub_p(I,J))+c2(k)+c5(k)*mub_p(I,J))*RQVCUTEN(I,K,J)
       ENDDO
       ENDDO
       ENDDO
@@ -2266,7 +2286,7 @@ SUBROUTINE calculate_phy_tend (config_flags,c1,c2,                     &
          DO J=jts,jtf
          DO K=kts,ktf
          DO I=its,itf
-            RQCCUTEN(I,K,J)=(c1(k)*mut(I,J)+c2(k))*RQCCUTEN(I,K,J)
+            RQCCUTEN(I,K,J)=(c1(k)*(mut(I,J)-mub_p(I,J))+c2(k)+c5(k)*mub_p(I,J))*RQCCUTEN(I,K,J)
          ENDDO
          ENDDO
          ENDDO
@@ -2276,7 +2296,7 @@ SUBROUTINE calculate_phy_tend (config_flags,c1,c2,                     &
          DO J=jts,jtf
          DO K=kts,ktf
          DO I=its,itf
-            RQRCUTEN(I,K,J)=(c1(k)*mut(I,J)+c2(k))*RQRCUTEN(I,K,J)
+            RQRCUTEN(I,K,J)=(c1(k)*(mut(I,J)-mub_p(I,J))+c2(k)+c5(k)*mub_p(I,J))*RQRCUTEN(I,K,J)
          ENDDO
          ENDDO
          ENDDO
@@ -2286,7 +2306,7 @@ SUBROUTINE calculate_phy_tend (config_flags,c1,c2,                     &
          DO J=jts,jtf
          DO K=kts,ktf
          DO I=its,itf
-            RQICUTEN(I,K,J)=(c1(k)*mut(I,J)+c2(k))*RQICUTEN(I,K,J)
+            RQICUTEN(I,K,J)=(c1(k)*(mut(I,J)-mub_p(I,J))+c2(k)+c5(k)*mub_p(I,J))*RQICUTEN(I,K,J)
          ENDDO
          ENDDO
          ENDDO
@@ -2296,7 +2316,7 @@ SUBROUTINE calculate_phy_tend (config_flags,c1,c2,                     &
          DO J=jts,jtf
          DO K=kts,ktf
          DO I=its,itf
-            RQSCUTEN(I,K,J)=(c1(k)*mut(I,J)+c2(k))*RQSCUTEN(I,K,J)
+            RQSCUTEN(I,K,J)=(c1(k)*(mut(I,J)-mub_p(I,J))+c2(k)+c5(k)*mub_p(I,J))*RQSCUTEN(I,K,J)
          ENDDO
          ENDDO
          ENDDO
@@ -2311,10 +2331,10 @@ SUBROUTINE calculate_phy_tend (config_flags,c1,c2,                     &
       DO J=jts,jtf
       DO K=kts,ktf
       DO I=its,itf
-         RUSHTEN(I,K,J) =(c1(k)*mut(I,J)+c2(k))*RUSHTEN(I,K,J)
-         RVSHTEN(I,K,J) =(c1(k)*mut(I,J)+c2(k))*RVSHTEN(I,K,J)
-         RTHSHTEN(I,K,J)=(c1(k)*mut(I,J)+c2(k))*RTHSHTEN(I,K,J)
-         RQVSHTEN(I,K,J)=(c1(k)*mut(I,J)+c2(k))*RQVSHTEN(I,K,J)
+         RUSHTEN(I,K,J) =(c1(k)*(mut(I,J)-mub_p(I,J))+c2(k)+c5(k)*mub_p(I,J))*RUSHTEN(I,K,J)
+         RVSHTEN(I,K,J) =(c1(k)*(mut(I,J)-mub_p(I,J))+c2(k)+c5(k)*mub_p(I,J))*RVSHTEN(I,K,J)
+         RTHSHTEN(I,K,J)=(c1(k)*(mut(I,J)-mub_p(I,J))+c2(k)+c5(k)*mub_p(I,J))*RTHSHTEN(I,K,J)
+         RQVSHTEN(I,K,J)=(c1(k)*(mut(I,J)-mub_p(I,J))+c2(k)+c5(k)*mub_p(I,J))*RQVSHTEN(I,K,J)
       ENDDO
       ENDDO
       ENDDO
@@ -2323,7 +2343,7 @@ SUBROUTINE calculate_phy_tend (config_flags,c1,c2,                     &
          DO J=jts,jtf
          DO K=kts,ktf
          DO I=its,itf
-            RQCSHTEN(I,K,J)=(c1(k)*mut(I,J)+c2(k))*RQCSHTEN(I,K,J)
+            RQCSHTEN(I,K,J)=(c1(k)*(mut(I,J)-mub_p(I,J))+c2(k)+c5(k)*mub_p(I,J))*RQCSHTEN(I,K,J)
          ENDDO
          ENDDO
          ENDDO
@@ -2333,7 +2353,7 @@ SUBROUTINE calculate_phy_tend (config_flags,c1,c2,                     &
          DO J=jts,jtf
          DO K=kts,ktf
          DO I=its,itf
-            RQRSHTEN(I,K,J)=(c1(k)*mut(I,J)+c2(k))*RQRSHTEN(I,K,J)
+            RQRSHTEN(I,K,J)=(c1(k)*(mut(I,J)-mub_p(I,J))+c2(k)+c5(k)*mub_p(I,J))*RQRSHTEN(I,K,J)
          ENDDO
          ENDDO
          ENDDO
@@ -2343,7 +2363,7 @@ SUBROUTINE calculate_phy_tend (config_flags,c1,c2,                     &
          DO J=jts,jtf
          DO K=kts,ktf
          DO I=its,itf
-            RQISHTEN(I,K,J)=(c1(k)*mut(I,J)+c2(k))*RQISHTEN(I,K,J)
+            RQISHTEN(I,K,J)=(c1(k)*(mut(I,J)-mub_p(I,J))+c2(k)+c5(k)*mub_p(I,J))*RQISHTEN(I,K,J)
          ENDDO
          ENDDO
          ENDDO
@@ -2353,7 +2373,7 @@ SUBROUTINE calculate_phy_tend (config_flags,c1,c2,                     &
          DO J=jts,jtf
          DO K=kts,ktf
          DO I=its,itf
-            RQSSHTEN(I,K,J)=(c1(k)*mut(I,J)+c2(k))*RQSSHTEN(I,K,J)
+            RQSSHTEN(I,K,J)=(c1(k)*(mut(I,J)-mub_p(I,J))+c2(k)+c5(k)*mub_p(I,J))*RQSSHTEN(I,K,J)
          ENDDO
          ENDDO
          ENDDO
@@ -2363,7 +2383,7 @@ SUBROUTINE calculate_phy_tend (config_flags,c1,c2,                     &
          DO J=jts,jtf
          DO K=kts,ktf
          DO I=its,itf
-            RQGSHTEN(I,K,J)=(c1(k)*mut(I,J)+c2(k))*RQGSHTEN(I,K,J)
+            RQGSHTEN(I,K,J)=(c1(k)*(mut(I,J)-mub_p(I,J))+c2(k)+c5(k)*mub_p(I,J))*RQGSHTEN(I,K,J)
          ENDDO
          ENDDO
          ENDDO
@@ -2378,9 +2398,9 @@ SUBROUTINE calculate_phy_tend (config_flags,c1,c2,                     &
       DO J=jts,jtf
       DO K=kts,ktf
       DO I=its,itf
-         RUBLTEN(I,K,J) =(c1(k)*mut(I,J)+c2(k))*RUBLTEN(I,K,J)
-         RVBLTEN(I,K,J) =(c1(k)*mut(I,J)+c2(k))*RVBLTEN(I,K,J)
-         RTHBLTEN(I,K,J)=(c1(k)*mut(I,J)+c2(k))*RTHBLTEN(I,K,J)
+         RUBLTEN(I,K,J) =(c1(k)*(mut(I,J)-mub_p(I,J))+c2(k)+c5(k)*mub_p(I,J))*RUBLTEN(I,K,J)
+         RVBLTEN(I,K,J) =(c1(k)*(mut(I,J)-mub_p(I,J))+c2(k)+c5(k)*mub_p(I,J))*RVBLTEN(I,K,J)
+         RTHBLTEN(I,K,J)=(c1(k)*(mut(I,J)-mub_p(I,J))+c2(k)+c5(k)*mub_p(I,J))*RTHBLTEN(I,K,J)
       ENDDO
       ENDDO
       ENDDO
@@ -2389,7 +2409,7 @@ SUBROUTINE calculate_phy_tend (config_flags,c1,c2,                     &
          DO J=jts,jtf
          DO K=kts,ktf
          DO I=its,itf
-            RQVBLTEN(I,K,J)=(c1(k)*mut(I,J)+c2(k))*RQVBLTEN(I,K,J)
+            RQVBLTEN(I,K,J)=(c1(k)*(mut(I,J)-mub_p(I,J))+c2(k)+c5(k)*mub_p(I,J))*RQVBLTEN(I,K,J)
          ENDDO
          ENDDO
          ENDDO
@@ -2399,7 +2419,7 @@ SUBROUTINE calculate_phy_tend (config_flags,c1,c2,                     &
          DO J=jts,jtf
          DO K=kts,ktf
          DO I=its,itf
-           RQCBLTEN(I,K,J)=(c1(k)*mut(I,J)+c2(k))*RQCBLTEN(I,K,J)
+           RQCBLTEN(I,K,J)=(c1(k)*(mut(I,J)-mub_p(I,J))+c2(k)+c5(k)*mub_p(I,J))*RQCBLTEN(I,K,J)
          ENDDO
          ENDDO
          ENDDO
@@ -2409,7 +2429,7 @@ SUBROUTINE calculate_phy_tend (config_flags,c1,c2,                     &
          DO J=jts,jtf
          DO K=kts,ktf
          DO I=its,itf
-            RQIBLTEN(I,K,J)=(c1(k)*mut(I,J)+c2(k))*RQIBLTEN(I,K,J)
+            RQIBLTEN(I,K,J)=(c1(k)*(mut(I,J)-mub_p(I,J))+c2(k)+c5(k)*mub_p(I,J))*RQIBLTEN(I,K,J)
          ENDDO
          ENDDO
          ENDDO
@@ -2428,7 +2448,7 @@ SUBROUTINE calculate_phy_tend (config_flags,c1,c2,                     &
       DO I=itsu,itf
 !     if( i == itf/2 .AND. j == jtf/2 .AND. k == ktf/2 ) &
 !     write(*,'(a,3i6,e15.5)') 'u_ten before=',i,k,j, RUNDGDTEN(i,k,j)
-         RUNDGDTEN(I,K,J) =(c1(k)*muu(I,J)+c2(k))*RUNDGDTEN(I,K,J)
+         RUNDGDTEN(I,K,J) =(c1(k)*(muu(I,J)-muu_p(I,J))+c2(k)+c5(k)*muu_p(I,j))*RUNDGDTEN(I,K,J)
 !        if( i == itf/2 .AND. j == jtf/2 .AND. k==ktf/2 ) &
 !          write(*,'(a,2f15.5)') 'mu, muu=',(c1(k)*mut(I,J)+c2(k)), (c1(k)*muu(i,j)+c2(k))
 !     if( i == itf/2 .AND. j == jtf/2 .AND. k == ktf/2 ) &
@@ -2441,7 +2461,7 @@ SUBROUTINE calculate_phy_tend (config_flags,c1,c2,                     &
       DO J=jtsv,jtf
       DO K=kts,ktf
       DO I=its,itf
-         RVNDGDTEN(I,K,J) =(c1(k)*muv(I,J)+c2(k))*RVNDGDTEN(I,K,J)
+         RVNDGDTEN(I,K,J) =(c1(k)*(muv(I,J)-muv_p(I,J))+c2(k)+c5(k)*muv_p(I,J))*RVNDGDTEN(I,K,J)
       ENDDO
       ENDDO
       ENDDO
@@ -2450,7 +2470,7 @@ SUBROUTINE calculate_phy_tend (config_flags,c1,c2,                     &
       DO I=its,itf
 !     if( i == itf/2 .AND. j == jtf/2 .AND. k == ktf/2 ) &
 !     write(*,'(a,3i6,e15.5)') 'th before=',i,k,j, RTHNDGDTEN(I,K,J)
-         RTHNDGDTEN(I,K,J)=(c1(k)*mut(I,J)+c2(k))*RTHNDGDTEN(I,K,J)
+         RTHNDGDTEN(I,K,J)=(c1(k)*(mut(I,J)-mub_p(I,J))+c2(k)+c5(k)*mub_p(I,j))*RTHNDGDTEN(I,K,J)
 !        RMUNDGDTEN(I,J) - no coupling
 !     if( i == itf/2 .AND. j == jtf/2 .AND. k == ktf/2 ) &
 !     write(*,'(a,3i6,e15.5)') 'th after=',i,k,j, RTHNDGDTEN(I,K,J)
@@ -2462,7 +2482,7 @@ SUBROUTINE calculate_phy_tend (config_flags,c1,c2,                     &
          DO J=jts,jtf
          DO K=kts,ktf
          DO I=its,itf
-            RQVNDGDTEN(I,K,J)=(c1(k)*mut(I,J)+c2(k))*RQVNDGDTEN(I,K,J)
+            RQVNDGDTEN(I,K,J)=(c1(k)*(mut(I,J)-mub_p(I,J))+c2(k)+c5(k)*mub_p(I,J))*RQVNDGDTEN(I,K,J)
          ENDDO
          ENDDO
          ENDDO
@@ -2476,7 +2496,7 @@ SUBROUTINE calculate_phy_tend (config_flags,c1,c2,                     &
          DO J=jts,jtf
          DO K=kts,ktf
          DO I=its,itf
-            scalar_tend(I,K,J,im)=(c1(k)*mut(I,J)+c2(k))*scalar_tend(I,K,J,im)
+            scalar_tend(I,K,J,im)=(c1(k)*(mut(I,J)-mub_p(I,J))+c2(k)+c5(k)*mub_p(I,J))*scalar_tend(I,K,J,im)
          ENDDO
          ENDDO
          ENDDO
@@ -2486,7 +2506,7 @@ SUBROUTINE calculate_phy_tend (config_flags,c1,c2,                     &
          DO J=jts,jtf
          DO K=kts,ktf
          DO I=its,itf
-            tracer_tend(I,K,J,im)=(c1(k)*mut(I,J)+c2(k))*tracer_tend(I,K,J,im)
+            tracer_tend(I,K,J,im)=(c1(k)*(mut(I,J)-mub_p(I,J))+c2(k)+c5(k)*mub_p(I,J))*tracer_tend(I,K,J,im)
          ENDDO
          ENDDO
          ENDDO
@@ -2501,10 +2521,10 @@ SUBROUTINE calculate_phy_tend (config_flags,c1,c2,                     &
       DO J=jts,jtf
       DO K=kts,ktf
       DO I=its,itf
-         RUIAUTEN(I,K,J) =(c1(k)*mut(I,J)+c2(k))*U_IAU(I,K,J)*WGT_IAU
-         RVIAUTEN(I,K,J) =(c1(k)*mut(I,J)+c2(k))*V_IAU(I,K,J)*WGT_IAU
-         RTHIAUTEN(I,K,J)=(c1(k)*mut(I,J)+c2(k))*T_IAU(I,K,J)*WGT_IAU
-         RQVIAUTEN(I,K,J)=(c1(k)*mut(I,J)+c2(k))*QV_IAU(I,K,J)*WGT_IAU
+         RUIAUTEN(I,K,J) =(c1(k)*(mut(I,J)-mub_p(I,J))+c2(k)+c5(k)*mub_p(I,J))*U_IAU(I,K,J)*WGT_IAU
+         RVIAUTEN(I,K,J) =(c1(k)*(mut(I,J)-mub_p(I,J))+c2(k)+c5(k)*mub_p(I,J))*V_IAU(I,K,J)*WGT_IAU
+         RTHIAUTEN(I,K,J)=(c1(k)*(mut(I,J)-mub_p(I,J))+c2(k)+c5(k)*mub_p(I,J))*T_IAU(I,K,J)*WGT_IAU
+         RQVIAUTEN(I,K,J)=(c1(k)*(mut(I,J)-mub_p(I,J))+c2(k)+c5(k)*mub_p(I,J))*QV_IAU(I,K,J)*WGT_IAU
       ENDDO
       ENDDO
       ENDDO
@@ -2527,7 +2547,7 @@ SUBROUTINE calculate_phy_tend (config_flags,c1,c2,                     &
          DO J=jts,jtf
          DO K=kts,ktf
          DO I=its,itf
-            RQCIAUTEN(I,K,J)=(c1(k)*mut(I,J)+c2(k))*QC_IAU(I,K,J)*WGT_IAU
+            RQCIAUTEN(I,K,J)=(c1(k)*(mut(I,J)-mub_p(I,J))+c2(k)+c5(k)*mub_p(I,J))*QC_IAU(I,K,J)*WGT_IAU
          ENDDO
          ENDDO
          ENDDO
@@ -2537,7 +2557,7 @@ SUBROUTINE calculate_phy_tend (config_flags,c1,c2,                     &
          DO J=jts,jtf
          DO K=kts,ktf
          DO I=its,itf
-            RQRIAUTEN(I,K,J)=(c1(k)*mut(I,J)+c2(k))*QR_IAU(I,K,J)*WGT_IAU
+            RQRIAUTEN(I,K,J)=(c1(k)*(mut(I,J)-mub_p(I,J))+c2(k)+c5(k)*mub_p(I,J))*QR_IAU(I,K,J)*WGT_IAU
          ENDDO
          ENDDO
          ENDDO
@@ -2547,7 +2567,7 @@ SUBROUTINE calculate_phy_tend (config_flags,c1,c2,                     &
          DO J=jts,jtf
          DO K=kts,ktf
          DO I=its,itf
-            RQIIAUTEN(I,K,J)=(c1(k)*mut(I,J)+c2(k))*QI_IAU(I,K,J)*WGT_IAU
+            RQIIAUTEN(I,K,J)=(c1(k)*(mut(I,J)-mub_p(I,J))+c2(k)+c5(k)*mub_p(I,J))*QI_IAU(I,K,J)*WGT_IAU
          ENDDO
          ENDDO
          ENDDO
@@ -2557,7 +2577,7 @@ SUBROUTINE calculate_phy_tend (config_flags,c1,c2,                     &
          DO J=jts,jtf
          DO K=kts,ktf
          DO I=its,itf
-            RQSIAUTEN(I,K,J)=(c1(k)*mut(I,J)+c2(k))*QS_IAU(I,K,J)*WGT_IAU
+            RQSIAUTEN(I,K,J)=(c1(k)*(mut(I,J)-mub_p(I,J))+c2(k)+c5(k)*mub_p(I,J))*QS_IAU(I,K,J)*WGT_IAU
          ENDDO
          ENDDO
          ENDDO
@@ -2567,7 +2587,7 @@ SUBROUTINE calculate_phy_tend (config_flags,c1,c2,                     &
          DO J=jts,jtf
          DO K=kts,ktf
          DO I=its,itf
-            RQGIAUTEN(I,K,J)=(c1(k)*mut(I,J)+c2(k))*QG_IAU(I,K,J)*WGT_IAU
+            RQGIAUTEN(I,K,J)=(c1(k)*(mut(I,J)-mub_p(I,J))+c2(k)+c5(k)*mub_p(I,J))*QG_IAU(I,K,J)*WGT_IAU
          ENDDO
          ENDDO
          ENDDO
@@ -2684,7 +2704,8 @@ SUBROUTINE bound_qna ( qna,                        &
 !----------------------------------------------------------------------------------
 subroutine trajectory (     grid,config_flags,               &
                             dt,itimestep,ru_m, rv_m, ww_m,   &
-                            mut,muu,muv,c1h,c2h,c1f,c2f,     &
+                            mut,muu,muv,mub_p,muu_p,muv_p,   &
+                            c1h,c2h,c1f,c2f,c5h,c5f,         &
                             rdx, rdy, rdn, rdnw,rdzw,        &
                             traj_i,traj_j,traj_k,            &
                             traj_long,traj_lat,              &
@@ -2729,7 +2750,7 @@ subroutine trajectory (     grid,config_flags,               &
    REAL , DIMENSION( kms:kme ) ,               INTENT(IN   ) :: rdn,     &
                                                                 rdnw
 
-   REAL , DIMENSION( kms:kme ) ,               INTENT(IN   ) :: c1h, c2h, c1f, c2f
+   REAL , DIMENSION( kms:kme ) ,               INTENT(IN   ) :: c1h, c2h, c1f, c2f, c5h, c5f
 
    REAL , DIMENSION( ims:ime , kms:kme, jms:jme  ) ,              &
                                         INTENT(IN   ) :: ru_m,     &
@@ -2743,7 +2764,7 @@ subroutine trajectory (     grid,config_flags,               &
   real, dimension(ims:ime,kms:kme,jms:jme),intent(in) :: rdzw
   real, dimension(ims:ime,kms:kme,jms:jme)::u,v,w
   real, dimension(ims:ime,jms:jme),intent(in)::msft,msfu,msfv
-  real, dimension(ims:ime,jms:jme),intent(in)::muu,muv,mut
+  real, dimension(ims:ime,jms:jme),intent(in)::muu,muv,mut, muu_p,muv_p, mub_p
   integer :: j,k
   integer :: i_beg,i_end
   integer :: i_traj,j_traj,k_traj,tjk
@@ -2786,11 +2807,11 @@ subroutine trajectory (     grid,config_flags,               &
    i_end = min( ite+2,ide-1 )
    do j=max(1,jts-1),min(jte+2,jde-1)
      do k=kms,kme-1
-       u(its:i_end,k,j)=ru_m(its:i_end,k,j)/(c1h(k)*MUU(its:i_end,j)+c2h(k))*msfu(its:i_end,j)
-       v(its:i_end,k,j)=rv_m(its:i_end,k,j)/(c1h(k)*MUV(its:i_end,j)+c2h(k))*msfv(its:i_end,j)
+       u(its:i_end,k,j)=ru_m(its:i_end,k,j)/(c1h(k)*(MUU(its:i_end,j)-muu_p(its:i_end,j))+c2h(k)+c5h(k)*muu_p(its:i_end,j))*msfu(its:i_end,j)
+       v(its:i_end,k,j)=rv_m(its:i_end,k,j)/(c1h(k)*(MUV(its:i_end,j)-muv_p(its:i_end,j))+c2h(k)+c5h(k)*muv_p(its:i_end,j))*msfv(its:i_end,j)
      enddo
      do k=kms,kme
-       w(its:i_end,k,j)=ww_m(its:i_end,k,j)/(c1f(k)*MUT(its:i_end,j)+c2f(k))*msft(its:i_end,j)
+       w(its:i_end,k,j)=ww_m(its:i_end,k,j)/(c1f(k)*(MUT(its:i_end,j)-mub_p(its:i_end,j))+c2f(k)+c5f(k)*mub_p(its:i_end,j))*msft(its:i_end,j)
      enddo
    enddo
           has_proj_map  = &

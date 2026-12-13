@@ -149,6 +149,7 @@ state   real    qni            ikjftb  scalar      1          -     ih  "QNICE" 
 
 
 state   real    ht             ij      misc         1         -     ih  "HGT"              "Terrain Height"                "m"
+state   real    ht_smth        ij      misc         1         -     ih  "HGT_SMTH"         "Smoothed Terrain Height"       "m"
 state   real    TSK            ij      misc         1         -     ih  "TSK"              "SURFACE SKIN TEMPERATURE"      "K"
 
 # from the metadata?  Otherwise it's a field?

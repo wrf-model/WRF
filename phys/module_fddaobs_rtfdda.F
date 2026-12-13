@@ -1520,7 +1520,7 @@ SUBROUTINE errob(inest, ub, vb, tb, t0, qvb, pbase, pp, rovcp,  &
 
 !-----------------------------------------------------------------------
   SUBROUTINE nudob(j, ivar, aten, inest, ifrest, ktau, ktaur,         &
-                       xtime, mu, c1h, c2h, msfx, msfy,               &
+                       xtime, mu, mub_p, c1h, c2h, c5h, msfx, msfy,   &
                        nndgv, nerrf, niobf, maxdom,                   &
                        npfi, ionf, rinxy, twindo,                     &
                        nudge_pbl,                                     &
@@ -1647,9 +1647,10 @@ SUBROUTINE errob(inest, ub, vb, tb, t0, qvb, pbase, pp, rovcp,  &
   REAL, INTENT(IN)     :: pbase( ims:ime, kms:kme )  ! Base pressure.
   REAL, INTENT(IN)     :: ptop
   REAL, INTENT(IN)     :: pp( ims:ime, kms:kme ) ! Pressure perturbation (Pa)
-  REAL, INTENT(IN) , DIMENSION(ims:ime)    :: mu   ! Air mass on u, v, or mass-grid
+  REAL, INTENT(IN) , DIMENSION(ims:ime)    :: mu, mub_p   ! Air mass on u, v, or mass-grid
   REAL, INTENT(IN) , DIMENSION(kms:kme)    :: c1h  ! Hybrid coordinate weight
   REAL, INTENT(IN) , DIMENSION(kms:kme)    :: c2h  ! Hybrid coordinate weight
+  REAL, INTENT(IN) , DIMENSION(kms:kme)    :: c5h  ! Hybrid coordinate weight
   REAL, INTENT(IN)     :: msfx(ims:ime)  ! Map scale (only used for vars u & v)
   REAL, INTENT(IN)     :: msfy(ims:ime)  ! Map scale (only used for vars u & v)
   INTEGER, intent(in)  :: iswind        ! Nudge flag for wind
@@ -2719,7 +2720,7 @@ SUBROUTINE errob(inest, ub, vb, tb, t0, qvb, pbase, pp, rovcp,  &
 !     $                 ' GFACTOR = ',gfactor
 !        endif
 
-      ATEN(i,k)=ATEN(i,k)+GITQ*(c1h(k)*MU(I)+c2h(k))                       &
+      ATEN(i,k)=ATEN(i,k)+GITQ*(c1h(k)*(MU(I)-mub_p(I))+c2h(k)+c5h(k)*mub_p(I))        &
                   *W2EOWT*TFACI*ISTQ       *GFACTOR   !yliu *GFACTOR
 
 !        if(ivar .eq. 3 .and. i.eq.39 .and. j.eq.49) then

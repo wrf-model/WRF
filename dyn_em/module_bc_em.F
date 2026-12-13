@@ -15,8 +15,8 @@ CONTAINS
 !------------------------------------------------------------------------
 
    SUBROUTINE spec_bdyupdate_ph( ph_save, field,           &
-                               field_tend, mu_tend, muts,  &
-                               c1, c2, dt,                 &
+                               field_tend, mu_tend, muts, mub_p,  &
+                               c1, c2, c5, dt,             &
                                variable_in, config_flags,  &
                                spec_zone,                  &
                                ids,ide, jds,jde, kds,kde,  & ! domain dims
@@ -41,8 +41,8 @@ CONTAINS
 
       REAL,  DIMENSION( ims:ime , kms:kme , jms:jme ), INTENT(INOUT) :: field
       REAL,  DIMENSION( ims:ime , kms:kme , jms:jme ), INTENT(IN   ) :: field_tend, ph_save
-      REAL,  DIMENSION( ims:ime , jms:jme ), INTENT(IN   ) :: mu_tend, muts
-      REAL,  DIMENSION( kms:kme ), INTENT(IN   ) :: c1, c2
+      REAL,  DIMENSION( ims:ime , jms:jme ), INTENT(IN   ) :: mu_tend, muts, mub_p
+      REAL,  DIMENSION( kms:kme ), INTENT(IN   ) :: c1, c2, c5
       TYPE( grid_config_rec_type ) config_flags
 
       CHARACTER  :: variable
@@ -88,9 +88,11 @@ CONTAINS
 
               MU_OLD(i,j) = MUTS(i,j) - dt*MU_TEND(i,j)
 
-              field(i,k,j) = field(i,k,j)*(c1(k)*mu_old(i,j)+c2(k))/(c1(k)*muts(i,j)+c2(k)) + &
-                   dt*field_tend(i,k,j)/(c1(k)*muts(i,j)+c2(k)) +               &
-                   ph_save(i,k,j)*((c1(k)*mu_old(i,j)+c2(k))/(c1(k)*muts(i,j)+c2(k)) - 1.)
+              field(i,k,j) = field(i,k,j)*(c1(k)*(mu_old(i,j)-mub_p(i,j))+c2(k)+c5(k)*mub_p(i,j))       &
+                                           /(c1(k)*(muts(i,j)-mub_p(i,j))+c2(k)+c5(k)*mub_p(i,j))       &
+                     + dt*field_tend(i,k,j)/(c1(k)*(muts(i,j)-mub_p(i,j))+c2(k)+c5(k)*mub_p(i,j))       &
+                     + ph_save(i,k,j)*((c1(k)*(mu_old(i,j)-mub_p(i,j))+c2(k)+c5(k)*mub_p(i,j))          &
+                                           /(c1(k)*(muts(i,j)-mub_p(i,j))+c2(k)+c5(k)*mub_p(i,j)) - 1.)
 
             ENDDO
           ENDDO
@@ -107,9 +109,11 @@ CONTAINS
 
               MU_OLD(i,j) = MUTS(i,j) - dt*MU_TEND(i,j)
 
-              field(i,k,j) = field(i,k,j)*(c1(k)*mu_old(i,j)+c2(k))/(c1(k)*muts(i,j)+c2(k)) + &
-                   dt*field_tend(i,k,j)/(c1(k)*muts(i,j)+c2(k)) +               &
-                   ph_save(i,k,j)*((c1(k)*mu_old(i,j)+c2(k))/(c1(k)*muts(i,j)+c2(k)) - 1.)
+              field(i,k,j) = field(i,k,j)*(c1(k)*(mu_old(i,j)-mub_p(i,j))+c2(k)+c5(k)*mub_p(i,j))       &
+                                           /(c1(k)*(muts(i,j)-mub_p(i,j))+c2(k)+c5(k)*mub_p(i,j))       &
+                     + dt*field_tend(i,k,j)/(c1(k)*(muts(i,j)-mub_p(i,j))+c2(k)+c5(k)*mub_p(i,j))       &
+                     + ph_save(i,k,j)*((c1(k)*(mu_old(i,j)-mub_p(i,j))+c2(k)+c5(k)*mub_p(i,j))          &
+                                           /(c1(k)*(muts(i,j)-mub_p(i,j))+c2(k)+c5(k)*mub_p(i,j)) - 1.)
 
             ENDDO
           ENDDO
@@ -126,9 +130,11 @@ CONTAINS
 
               MU_OLD(i,j) = MUTS(i,j) - dt*MU_TEND(i,j)
 
-              field(i,k,j) = field(i,k,j)*(c1(k)*mu_old(i,j)+c2(k))/(c1(k)*muts(i,j)+c2(k)) + &
-                   dt*field_tend(i,k,j)/(c1(k)*muts(i,j)+c2(k)) +               &
-                   ph_save(i,k,j)*((c1(k)*mu_old(i,j)+c2(k))/(c1(k)*muts(i,j)+c2(k)) - 1.)
+              field(i,k,j) = field(i,k,j)*(c1(k)*(mu_old(i,j)-mub_p(i,j))+c2(k)+c5(k)*mub_p(i,j))       &
+                                           /(c1(k)*(muts(i,j)-mub_p(i,j))+c2(k)+c5(k)*mub_p(i,j))       &
+                     + dt*field_tend(i,k,j)/(c1(k)*(muts(i,j)-mub_p(i,j))+c2(k)+c5(k)*mub_p(i,j))       &
+                     + ph_save(i,k,j)*((c1(k)*(mu_old(i,j)-mub_p(i,j))+c2(k)+c5(k)*mub_p(i,j))          &
+                                           /(c1(k)*(muts(i,j)-mub_p(i,j))+c2(k)+c5(k)*mub_p(i,j)) - 1.)
 
             ENDDO
           ENDDO
@@ -144,9 +150,11 @@ CONTAINS
 
               MU_OLD(i,j) = MUTS(i,j) - dt*MU_TEND(i,j)
 
-              field(i,k,j) = field(i,k,j)*(c1(k)*mu_old(i,j)+c2(k))/(c1(k)*muts(i,j)+c2(k)) + &
-                   dt*field_tend(i,k,j)/(c1(k)*muts(i,j)+c2(k)) +               &
-                   ph_save(i,k,j)*((c1(k)*mu_old(i,j)+c2(k))/(c1(k)*muts(i,j)+c2(k)) - 1.)
+              field(i,k,j) = field(i,k,j)*(c1(k)*(mu_old(i,j)-mub_p(i,j))+c2(k)+c5(k)*mub_p(i,j))       &
+                                           /(c1(k)*(muts(i,j)-mub_p(i,j))+c2(k)+c5(k)*mub_p(i,j))       &
+                     + dt*field_tend(i,k,j)/(c1(k)*(muts(i,j)-mub_p(i,j))+c2(k)+c5(k)*mub_p(i,j))       &
+                     + ph_save(i,k,j)*((c1(k)*(mu_old(i,j)-mub_p(i,j))+c2(k)+c5(k)*mub_p(i,j))          &
+                                           /(c1(k)*(muts(i,j)-mub_p(i,j))+c2(k)+c5(k)*mub_p(i,j)) - 1.)
 
             ENDDO
           ENDDO
@@ -160,9 +168,9 @@ CONTAINS
 
    SUBROUTINE relax_bdy_dry ( config_flags,                                    &
                               ru_tendf, rv_tendf, ph_tendf, t_tendf,           &
-                              rw_tendf, mu_tend, c1h, c2h, c1f, c2f,           &
+                              rw_tendf, mu_tend, c1h, c2h, c1f, c2f, c5h, c5f,  &
                               ru, rv, ph, t,                                   &
-                              w, mu, mut,                                      &
+                              w, mu, mut, mub_p,                               &
                               u_bxs,u_bxe,u_bys,u_bye,                         &
                               v_bxs,v_bxe,v_bys,v_bye,                         &
                               ph_bxs,ph_bxe,ph_bys,ph_bye,                     &
@@ -198,7 +206,7 @@ CONTAINS
                                                                       w,      &
                                                                       t
    REAL , DIMENSION( ims:ime , jms:jme  ) , INTENT(IN   )          :: mu  , &
-                                                                      mut
+                                                                      mut , mub_p
    REAL , DIMENSION( ims:ime , kms:kme, jms:jme  ) , INTENT(INOUT) :: ru_tendf, &
                                                                       rv_tendf, &
                                                                       ph_tendf, &
@@ -206,7 +214,7 @@ CONTAINS
                                                                       t_tendf
    REAL , DIMENSION( ims:ime , jms:jme  ) , INTENT(INOUT)          :: mu_tend
 
-   REAL , DIMENSION( kms:kme ) , INTENT(IN   ) :: c1h, c2h, c1f, c2f
+   REAL , DIMENSION( kms:kme ) , INTENT(IN   ) :: c1h, c2h, c1f, c2f, c5h, c5f
 
    REAL , DIMENSION( spec_bdy_width) , INTENT(IN   ) :: fcx, gcx
 
@@ -271,7 +279,7 @@ CONTAINS
            j_start = max(jts-1, jds)
            j_end = min(jte+1, jde-1)
 
-           CALL mass_weight ( ph , mut , rfield , c1f, c2f, &
+           CALL mass_weight ( ph , mut , mub_p, rfield , c1f, c2f, c5f, &
                               ids,ide, jds,jde, kds,kde,    &        ! domain dims
                               ims,ime, jms,jme, kms,kme,    &        ! memory dims
                               its-1,ite+1 , jts-1,jte+1 ,   &        ! rfield dims
@@ -289,7 +297,7 @@ CONTAINS
                                its,ite, jts,jte, kts,kte,  &
                                its-1, ite+1, jts-1,jte+1,kts,kte )  ! dims of first argument
 
-           CALL mass_weight ( t,   mut , rfield , c1h, c2h, &
+           CALL mass_weight ( t,   mut , mub_p, rfield , c1h, c2h, c5h, &
                               ids,ide, jds,jde, kds,kde,    &         ! domain dims
                               ims,ime, jms,jme, kms,kme,    &         ! memory dims
                               its-1,ite+1 , jts-1,jte+1 ,   &        ! rfield dims
@@ -324,7 +332,7 @@ CONTAINS
            j_start = max(jts-1, jds)
            j_end = min(jte+1, jde-1)
 
-           CALL mass_weight ( w , mut , rfield , c1f, c2f, &
+           CALL mass_weight ( w , mut , mub_p, rfield , c1f, c2f, c5f, &
                               ids,ide, jds,jde, kds,kde,   &        ! domain dims
                               ims,ime, jms,jme, kms,kme,   &        ! memory dims
                               its-1,ite+1 , jts-1,jte+1 ,  &        ! rfield dims
@@ -346,7 +354,7 @@ CONTAINS
    END SUBROUTINE relax_bdy_dry
 !------------------------------------------------------------------------
    SUBROUTINE relax_bdy_scalar ( scalar_tend,                &
-                                 scalar, mu, c1h, c2h,       &
+                                 scalar, mu, mub_p, c1h, c2h, c5h,            &
                                  scalar_bxs,scalar_bxe,scalar_bys,scalar_bye, &
                                  scalar_btxs,scalar_btxe,scalar_btys,scalar_btye, &
                                  spec_bdy_width, spec_zone, relax_zone,       &
@@ -368,7 +376,7 @@ CONTAINS
    INTEGER ,               INTENT(IN   ) :: spec_bdy_width, spec_zone, relax_zone
 
    REAL , DIMENSION( ims:ime , kms:kme, jms:jme  ) , INTENT(IN   ) :: scalar
-   REAL , DIMENSION( ims:ime , jms:jme  ) , INTENT(IN   ) :: mu
+   REAL , DIMENSION( ims:ime , jms:jme  ) , INTENT(IN   ) :: mu, mub_p
    REAL , DIMENSION( ims:ime , kms:kme, jms:jme  ) , INTENT(INOUT) :: scalar_tend
    REAL , DIMENSION( spec_bdy_width) , INTENT(IN   ) :: fcx, gcx
 
@@ -376,7 +384,7 @@ CONTAINS
                                                                                scalar_btxs,scalar_btxe
    REAL,  DIMENSION( ims:ime , kds:kde , spec_bdy_width    ), INTENT(IN   ) :: scalar_bys,scalar_bye, &
                                                                                scalar_btys,scalar_btye
-   REAL , DIMENSION( kms:kme ) , INTENT(IN   ) :: c1h, c2h
+   REAL , DIMENSION( kms:kme ) , INTENT(IN   ) :: c1h, c2h, c5h
    REAL, INTENT(IN   ) :: dtbc
 !Local
    INTEGER :: i,j,k, i_start, i_end, j_start, j_end
@@ -390,7 +398,7 @@ CONTAINS
            j_start = max(jts-1, jds)
            j_end = min(jte+1, jde-1)
 
-           CALL mass_weight ( scalar , mu , rscalar, c1h, c2h, &
+           CALL mass_weight ( scalar , mu , mub_p, rscalar, c1h, c2h, c5h, &
                               ids,ide, jds,jde, kds,kde,   &          ! domain dims
                               ims,ime, jms,jme, kms,kme,   &          ! memory dims
                               ims,ime, jms,jme, kms,kme,   &          ! rfield dims
@@ -539,7 +547,7 @@ CONTAINS
 !------------------------------------------------------------------------
 
    SUBROUTINE spec_bdy_dry_perturb ( config_flags,                                   &
-                                     ru_tend, rv_tend, t_tend,mu_2, mub, c1, c2,     &
+                                     ru_tend, rv_tend, t_tend,mu_2, mub, mub_p, c1, c2, c5, &
                     msfu, msfv, msft,                               &
                                      field_u_tend_perturb,field_v_tend_perturb,field_t_tend_perturb, &
       spec_bdy_width, spec_zone,  &
@@ -570,7 +578,8 @@ CONTAINS
    REAL,  DIMENSION( ims:ime ,           jms:jme ), INTENT(IN     )   :: msfu
    REAL,  DIMENSION( ims:ime ,           jms:jme ), INTENT(IN     )   :: msfv
    REAL,  DIMENSION( ims:ime ,           jms:jme ), INTENT(IN     )   :: msft
-   REAL,  DIMENSION(           kms:kme           ), INTENT(IN     )   :: c1, c2
+   REAL,  DIMENSION( ims:ime ,           jms:jme ), INTENT(IN     )   :: mub_p
+   REAL,  DIMENSION(           kms:kme           ), INTENT(IN     )   :: c1, c2, c5
 
    REAL,  DIMENSION( ims:ime , kms:kme_stoch , jms:jme ), INTENT(IN     )   :: field_u_tend_perturb, &
                                                                          field_v_tend_perturb, &
@@ -578,7 +587,7 @@ CONTAINS
 
          CALL spec_bdytend_perturb (   ru_tend,            &
                                field_u_tend_perturb,       &
-                               mu_2,mub, c1, c2,           &
+                               mu_2,mub, mub_p, c1, c2, c5,  &
                                'u', msfu, config_flags,    &
                                spec_bdy_width, spec_zone,  &
                                kme_stoch,                  & ! stoch  dims
@@ -588,7 +597,7 @@ CONTAINS
                                its,ite, jts,jte, kts,kte )
          CALL spec_bdytend_perturb (   rv_tend,            &
                                field_v_tend_perturb,       &
-                               mu_2,mub, c1, c2,           &
+                               mu_2,mub, mub_p, c1, c2, c5,  &
                                'v', msfv, config_flags,    &
                                spec_bdy_width, spec_zone,  &
                                kme_stoch,                  & ! stoch  dims
@@ -599,7 +608,7 @@ CONTAINS
 
          CALL spec_bdytend_perturb (   t_tend,             &
                                field_t_tend_perturb,       &
-                               mu_2,mub, c1, c2,           &
+                               mu_2,mub, mub_p, c1, c2, c5,   &
                                't', msft, config_flags,    &
                                spec_bdy_width, spec_zone,  &
                                kme_stoch,                  & ! stoch  dims
@@ -1713,7 +1722,7 @@ CONTAINS
 
 !------------------------------------------------------------------------
 
-   SUBROUTINE mass_weight  ( field , mut, rfield , c1 , c2 , &
+   SUBROUTINE mass_weight  ( field , mut, mub_p, rfield , c1 , c2 , c5, &
                              ids,ide, jds,jde, kds,kde,      &       ! domain dims
                              ims,ime, jms,jme, kms,kme,      &       ! memory dims
                              irs,ire, jrs,jre, krs,kre,      &       ! rfield dims
@@ -1726,8 +1735,8 @@ CONTAINS
                                  irs,ire, jrs,jre, krs,kre, &
                                  its,ite, jts,jte, kts,kte
       REAL , DIMENSION(ims:ime, kms:kme, jms:jme) , INTENT(IN   ) :: field
-      REAL , DIMENSION(ims:ime,          jms:jme) , INTENT(IN   ) :: mut
-      REAL , DIMENSION(         kms:kme         ) , INTENT(IN   ) :: c1, c2
+      REAL , DIMENSION(ims:ime,          jms:jme) , INTENT(IN   ) :: mut, mub_p
+      REAL , DIMENSION(         kms:kme         ) , INTENT(IN   ) :: c1, c2, c5
       REAL , DIMENSION(irs:ire, krs:kre, jrs:jre) , INTENT(  OUT) :: rfield
 
       !  Local loop counters
@@ -1737,7 +1746,7 @@ CONTAINS
       DO j = jts , jte
          DO k = kts , kte
             DO i = its , ite
-               rfield(i,k,j) = field(i,k,j) * (c1(k)*mut(i,j)+c2(k))
+               rfield(i,k,j) = field(i,k,j) * (c1(k)*(mut(i,j)-mub_p(i,j))+c2(k)+c5(k)*mub_p(i,j))
             END DO
          END DO
       END DO

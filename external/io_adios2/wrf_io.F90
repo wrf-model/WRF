@@ -30,6 +30,16 @@ module wrf_data_adios2
    character (8)          , parameter      :: NO_NAME          = 'NULL'
    character (DateStrLen) , parameter      :: ZeroDate = '0000-00-00-00:00:00'
 #include "wrf_io_flags.h"
+#include "adios2/common/ADIOSConfig.h"
+   ! Mode used to open files for reading. The reader inquires variables and selects steps without
+   ! BeginStep/EndStep, which is random access. From ADIOS2 v2.9 (BP5 is the default engine) this
+   ! must be requested with adios2_mode_readRandomAccess: with adios2_mode_read, no variables are
+   ! visible before BeginStep and opening the file fails.
+#if ADIOS2_VERSION_MAJOR > 2 || (ADIOS2_VERSION_MAJOR == 2 && ADIOS2_VERSION_MINOR >= 9)
+   integer                , parameter      :: ReadMode         = adios2_mode_readRandomAccess
+#else
+   integer                , parameter      :: ReadMode         = adios2_mode_read
+#endif
    character (256)                         :: msg
    logical                                 :: WrfIOnotInitialized = .true.
    type(adios2_adios)                      :: adios
@@ -946,7 +956,7 @@ subroutine ext_adios2_open_for_read_begin( FileName, SysDepInfo, DataHandle, Sta
     call wrf_debug ( WARN , TRIM(msg))
     return
   endif
-  call adios2_open(DH%adios2Engine, DH%adios2IO, FileName, adios2_mode_read, stat)
+  call adios2_open(DH%adios2Engine, DH%adios2IO, FileName, ReadMode, stat)
   call adios2_err(stat,Status)
   if(Status /= WRF_NO_ERR) then
     write(msg,*) 'adios2 error in ext_adios2_open_for_read_begin ',__FILE__,', line', __LINE__
@@ -1079,7 +1089,7 @@ subroutine ext_adios2_open_for_update( FileName, SysDepInfo, DataHandle, Status)
     call wrf_debug ( WARN , TRIM(msg))
     return
   endif
-  call adios2_open(DH%adios2Engine, DH%adios2IO, FileName, adios2_mode_read, stat)
+  call adios2_open(DH%adios2Engine, DH%adios2IO, FileName, ReadMode, stat)
   call adios2_err(stat,Status)
   if(Status /= WRF_NO_ERR) then
     write(msg,*) 'adios2 error (',stat,') from adios2_open in ext_adios2_open_for_update ',__FILE__,', line', __LINE__

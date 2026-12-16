@@ -25,7 +25,7 @@ libwrfio_adios2.a:		$(OBJS) $(CODE)
 			$(RANLIB) libwrfio_adios2.a
 
 wrf_io.o:               wrf_io.F90 $(CODE)
-			$(CPP1) -I$(ADIOS2)/include/adios2/fortran  -I../ioapi_share wrf_io.F90 | $(M4) - > wrf_io.f
+			$(CPP1) -I$(ADIOS2)/include -I$(ADIOS2)/include/adios2/fortran  -I../ioapi_share wrf_io.F90 | $(M4) - > wrf_io.f
 			$(FC) $(FFLAGS)  -c wrf_io.f
 
 field_routines.o:	field_routines.F90 wrf_io.o

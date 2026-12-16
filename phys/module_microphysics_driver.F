@@ -1429,6 +1429,8 @@ REAL, DIMENSION( ims:ime, kms:kme, jms:jme ),                        &
              if (config_flags%tempo_hailaware == 1) config_tempo_hailaware = .true.
              tempo_cfgs%aerosolaware_flag = config_tempo_aerosolaware
              tempo_cfgs%hailaware_flag = config_tempo_hailaware
+             ! hail-hyperaware (graupel/hail split) follows tempo_hailaware, as in tempo_init
+             tempo_cfgs%hailhyperaware_flag = config_tempo_hailaware
              CALL tempo_run(                             &
                      tempo_cfgs=tempo_cfgs,              &
                      dt=dt,                              &

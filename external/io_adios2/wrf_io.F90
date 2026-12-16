@@ -1272,9 +1272,13 @@ SUBROUTINE ext_adios2_open_for_write_begin(FileName,SysDepInfo,Iotype,DataHandle
   !ADIOS2 compression
   CALL nl_get_adios2_compression_enable(1,   compression_enabled)
   if (compression_enabled) then
-    if (DH%compress_operator%name .ne. 'Compressor') then
-      CALL nl_get_adios2_blosc_compressor(1,   compressor)
-      DH%blosc_compressor = compressor
+    CALL nl_get_adios2_blosc_compressor(1,   compressor)
+    DH%blosc_compressor = compressor
+    !The 'Compressor' operator belongs to the global adios object, so it already exists when
+    !another file is opened (second domain, next history file, restart file). Reuse it:
+    !defining it again fails with "Operator Compressor defined twice" and the file is not compressed.
+    call adios2_inquire_operator(DH%compress_operator, adios, 'Compressor', stat)
+    if (.not. DH%compress_operator%valid) then
       call adios2_define_operator(DH%compress_operator, adios, 'Compressor', 'blosc', stat)
       call adios2_err(stat,Status)
       if(Status /= WRF_NO_ERR) then

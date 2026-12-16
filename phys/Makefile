@@ -97,8 +97,8 @@ MODULES = \
 	module_mp_etanew.o \
 	module_mp_fer_hires.o \
 	module_mp_thompson.o \
-	module_mp_tempo_cfgs.o \
 	module_mp_tempo_params.o \
+	module_mp_tempo_cfgs.o \
 	module_mp_tempo_utils.o \
 	module_mp_tempo_diags.o \
 	module_mp_tempo_ml.o \

@@ -5198,7 +5198,7 @@ END SUBROUTINE vertical_diffusion_s
   DO k = kts, ktf
   DO i = i_start, i_end
        IF(pblflg(i,j))THEN
-          entfacmf(i,k,j) = sqrt(((zq(i,k+1,j) - hpbl(i,j))/deltaoh(i,j))**2.)
+          entfacmf(i,k,j) = sqrt(((zq(i,k,j) - hpbl(i,j))/deltaoh(i,j))**2.)
        ENDIF
   ENDDO
   ENDDO
@@ -5227,8 +5227,8 @@ END SUBROUTINE vertical_diffusion_s
          pth1        = pthnl(delxy,hpbl(i,j))
 
         DO k = kts, ktf
-           zfacmf(i,k,j) = max((zq(i,k+1,j)/hpbl(i,j)),zfmin)
-           IF(k.LT.kpbl(i,j)) THEN
+           zfacmf(i,k,j) = max((zq(i,k,j)/hpbl(i,j)),zfmin)
+           IF(k.LE.kpbl(i,j)) THEN
              IF(zfacmf(i,k,j).LE.sfcfracn) THEN
                nlflux(i,k,j) =  amf1*zfacmf(i,k,j)
              ELSE IF (zfacmf(i,k,j).LE.mlfrac) THEN

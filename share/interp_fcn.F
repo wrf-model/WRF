@@ -2492,6 +2492,8 @@ END MODULE module_interp_info
      INTEGER sz
      INTEGER n2ci,n
      INTEGER n2cj
+     INTEGER south_lo, south_end, north_lo, north_hi
+     INTEGER west_lo, west_end, east_lo, east_hi
 
 ! statement functions for converting a nest index to coarse
      n2ci(n) = (n+ipos*nri-1)/nri
@@ -2518,6 +2520,24 @@ END MODULE module_interp_info
 
      nfx = nri * nrj
 
+     ! The loops below that fill the boundary zones read nest points from
+     ! one before the patch start to joff+1 (ioff+1) past the patch end.
+     ! Each strip is therefore solved over that whole reach, clamped to the
+     ! domain start and the zone, and the north (east) strip is entered one
+     ! row (column) earlier.  Without this, a patch that touches the south
+     ! (west) edge but ends inside the zone reads coarse rows its strip never
+     ! solved, and the result depends on the decomposition.  The added points
+     ! are interpolated pointwise from the same coarse values, so the points
+     ! solved before keep their values.
+     south_lo  = MAX(njts-1,njds)
+     south_end = MIN(njte+joff+1,njds+sz+joff)
+     north_lo  = MAX(njts-1,njde-sz-joff)
+     north_hi  = MIN(njte+joff+1,njde-1+joff)
+     west_lo   = MAX(nits-1,nids)
+     west_end  = MIN(nite+ioff+1,nids+sz+ioff)
+     east_lo   = MAX(nits-1,nide-sz-ioff)
+     east_hi   = MIN(nite+ioff+1,nide-1+ioff)
+
    !$OMP PARALLEL DO   &
    !$OMP PRIVATE ( i,j,k,ni,nj,ni1,nj1,ci,cj,ip,jp,nk,ck,nf,icmask,psca,psca1 )
      DO k = ckts, ckte
@@ -2538,25 +2558,25 @@ END MODULE module_interp_info
                IF   ( njts .ge. njds .and. njts .le. njds + sz + joff  ) THEN
         CALL sintb( psca1, psca,                     &
           cims, cime, cjms, cjme, icmask,  &
-          n2ci(nits)-1, n2ci(nite)+1, n2cj(MAX(njts,njds)), n2cj(MIN(njte,njds+sz+joff)), nrj*nri, xstag, ystag )
+          n2ci(nits)-1, n2ci(nite)+1, n2cj(south_lo), n2cj(south_end), nrj*nri, xstag, ystag )
                ENDIF
 ! NORTH BDY
-               IF   ( njte .le. njde .and. njte .ge. njde - sz - joff ) THEN
+               IF   ( njte .le. njde .and. njte .ge. njde - sz - joff - 1 ) THEN
         CALL sintb( psca1, psca,                     &
           cims, cime, cjms, cjme, icmask,  &
-          n2ci(nits)-1, n2ci(nite)+1, n2cj(MAX(njts,njde-sz-joff)), n2cj(MIN(njte,njde-1+joff)), nrj*nri, xstag, ystag )
+          n2ci(nits)-1, n2ci(nite)+1, n2cj(north_lo), n2cj(north_hi), nrj*nri, xstag, ystag )
                ENDIF
 ! WEST BDY
                IF   ( nits .ge. nids .and. nits .le. nids + sz + ioff  ) THEN
         CALL sintb( psca1, psca,                     &
           cims, cime, cjms, cjme, icmask,  &
-          n2ci(MAX(nits,nids)), n2ci(MIN(nite,nids+sz+ioff)), n2cj(njts)-1, n2cj(njte)+1, nrj*nri, xstag, ystag )
+          n2ci(west_lo), n2ci(west_end), n2cj(njts)-1, n2cj(njte)+1, nrj*nri, xstag, ystag )
                ENDIF
 ! EAST BDY
-               IF   ( nite .le. nide .and. nite .ge. nide - sz - ioff ) THEN
+               IF   ( nite .le. nide .and. nite .ge. nide - sz - ioff - 1 ) THEN
         CALL sintb( psca1, psca,                     &
           cims, cime, cjms, cjme, icmask,  &
-          n2ci(MAX(nits,nide-sz-ioff)), n2ci(MIN(nite,nide-1+ioff)), n2cj(njts)-1, n2cj(njte)+1, nrj*nri, xstag, ystag )
+          n2ci(east_lo), n2ci(east_hi), n2cj(njts)-1, n2cj(njte)+1, nrj*nri, xstag, ystag )
                ENDIF
 
         DO nj1 = MAX(njds,njts-1), MIN(njde+joff,njte+joff+1) 

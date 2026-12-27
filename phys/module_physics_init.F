@@ -2175,8 +2175,8 @@ CHARACTER(LEN=8) :: name
                       its, ite, jts, jte, kts, kte                   )
 !---------------------------------------------------------------------
    USE module_ra_rrtm      , ONLY : rrtminit
-   USE module_ra_rrtmg_lw  , ONLY : rrtmg_lwinit
-   USE module_ra_rrtmg_sw  , ONLY : rrtmg_swinit
+   USE module_ra_rrtmg_lw  , ONLY : rrtmg_lwinit, rrtmg_lw_set_vec
+   USE module_ra_rrtmg_sw  , ONLY : rrtmg_swinit, rrtmg_sw_set_vec
 #if( BUILD_RRTMG_FAST == 1)
    USE module_ra_rrtmg_lwf  , ONLY : rrtmg_lwinit_fast
    USE module_ra_rrtmg_swf  , ONLY : rrtmg_swinit_fast
@@ -2401,6 +2401,7 @@ CHARACTER(LEN=8) :: name
                            ids, ide, jds, jde, kds, kde,    &
                            ims, ime, jms, jme, kms, kme,    &
                            its, ite, jts, jte, kts, kte     )
+             CALL rrtmg_lw_set_vec( config_flags%rrtmg_lw_vec )
 
             aclwalloc = .true.
 #if ( EM_CORE == 1 )
@@ -2515,6 +2516,7 @@ CHARACTER(LEN=8) :: name
                            ids, ide, jds, jde, kds, kde,    &
                            ims, ime, jms, jme, kms, kme,    &
                            its, ite, jts, jte, kts, kte     )
+             CALL rrtmg_sw_set_vec( config_flags%rrtmg_sw_vec )
 
              acswalloc = .true.
 

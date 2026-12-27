@@ -3054,6 +3054,7 @@ contains
 
       implicit none
 
+      integer(kind=im), save :: lw_vec_mode = 0   ! 1 = g-point vectorized (namelist rrtmg_lw_vec)
       real(kind=rb) :: wtdiff, rec_6
       real(kind=rb) :: a0(nbndlw),a1(nbndlw),a2(nbndlw)! diffusivity angle adjustment coefficients
 
@@ -3299,6 +3300,11 @@ contains
 
       enddo
 
+      if (lw_vec_mode == 1) then
+         call rtrnmc_vec(nlayers, istart, iend, iout, semiss, cldfmc, planklay, planklev, plankbnd, &
+                         fracs, taut, secdiff, icldlyr, odcld, efclfrac, &
+                         totuflux, totdflux, totuclfl, totdclfl)
+      else
       igc = 1
 ! Loop over frequency bands.
       do iband = istart, iend
@@ -3491,6 +3497,7 @@ contains
 
 ! End spectral band loop
       enddo
+      endif
 
 ! Calculate fluxes at surface
       totuflux(0) = totuflux(0) * fluxfac
@@ -3520,6 +3527,234 @@ contains
       htrc(nlayers) = 0.0_rb
 
       end subroutine rtrnmc
+! ---------------------------------------------------------------------------
+! g-point vectorized version of the rtrnmc band / g-point loop (same per-element arithmetic)
+      subroutine rtrnmc_vec(nlayers, istart, iend, iout, semiss, cldfmc, planklay, planklev, plankbnd, &
+                            fracs, taut, secdiff, icldlyr, odcld, efclfrac, &
+                            totuflux, totdflux, totuclfl, totdclfl)
+      integer(kind=im), intent(in) :: nlayers, istart, iend, iout
+      real(kind=rb), intent(in) :: semiss(:), cldfmc(:,:), planklay(:,:), planklev(0:,:), plankbnd(:)
+      real(kind=rb), intent(in) :: fracs(:,:), taut(:,:), secdiff(:)
+      integer(kind=im), intent(in) :: icldlyr(:)
+      real(kind=rb), intent(in) :: odcld(:,:), efclfrac(:,:)
+      real(kind=rb), intent(inout) :: totuflux(0:), totdflux(0:), totuclfl(0:), totdclfl(0:)
+
+      integer(kind=im) :: ng, n, iband, igc, lev, ib, ittot, itgas, itr, iclddn
+      integer(kind=im) :: gidx(ngptlw), gband(ngptlw), bfirst(nbndlw), blast(nbndlw)
+      real(kind=rb) :: radld(ngptlw), radclrd(ngptlw), radlu(ngptlw), radclru(ngptlw)
+      real(kind=rb), dimension(ngptlw, nlayers) :: atrans, atot, bbugas, bbutot
+      real(kind=rb), dimension(ngptlw, 0:nlayers) :: drd, crd, urd, cru
+      real(kind=rb) :: plfrac, blay, dplankup, dplankdn, odepth, odtot, odepth_rec, odtot_rec, gassrc
+      real(kind=rb) :: tblind, tfactot, bbd, bbdtot, tfacgas, transc, tausfac, rad0, reflect
+      real(kind=rb) :: su, sd, scu, scd, uflux, dflux, uclfl, dclfl
+
+! g-point list in the order of the original loop (goto 1000: at least one g-point per band)
+      ng = 0
+      igc = 1
+      do iband = istart, iend
+         if (iout.gt.0.and.iband.ge.2) igc = ngs(iband-1)+1
+         bfirst(iband) = ng + 1
+         do
+            ng = ng + 1
+            gidx(ng) = igc
+            gband(ng) = iband
+            igc = igc + 1
+            if (igc .gt. ngs(iband)) exit
+         enddo
+         blast(iband) = ng
+      enddo
+
+      do n = 1, ng
+         radld(n) = 0._rb
+         radclrd(n) = 0._rb
+         drd(n,nlayers) = 0._rb
+         crd(n,nlayers) = 0._rb
+      enddo
+      iclddn = 0
+
+! Downward radiative transfer loop.
+      do lev = nlayers, 1, -1
+         if (icldlyr(lev).eq.1) then
+            iclddn = 1
+!DIR$ VECTOR ALWAYS
+!DIR$ IVDEP
+            do n = 1, ng
+               igc = gidx(n)
+               ib = gband(n)
+               plfrac = fracs(lev,igc)
+               blay = planklay(lev,ib)
+               dplankup = planklev(lev,ib) - blay
+               dplankdn = planklev(lev-1,ib) - blay
+               odepth = secdiff(ib) * taut(lev,igc)
+               if (odepth .lt. 0.0_rb) odepth = 0.0_rb
+               odtot = odepth + odcld(lev,igc)
+               if (odtot .lt. 0.06_rb) then
+                  atrans(n,lev) = odepth - 0.5_rb*odepth*odepth
+                  odepth_rec = rec_6*odepth
+                  gassrc = plfrac*(blay+dplankdn*odepth_rec)*atrans(n,lev)
+                  atot(n,lev) =  odtot - 0.5_rb*odtot*odtot
+                  odtot_rec = rec_6*odtot
+                  bbdtot =  plfrac * (blay+dplankdn*odtot_rec)
+                  bbd = plfrac*(blay+dplankdn*odepth_rec)
+                  radld(n) = radld(n) - radld(n) * (atrans(n,lev) + &
+                      efclfrac(lev,igc) * (1. - atrans(n,lev))) + &
+                      gassrc + cldfmc(igc,lev) * &
+                      (bbdtot * atot(n,lev) - gassrc)
+                  bbugas(n,lev) =  plfrac * (blay+dplankup*odepth_rec)
+                  bbutot(n,lev) =  plfrac * (blay+dplankup*odtot_rec)
+               elseif (odepth .le. 0.06_rb) then
+                  atrans(n,lev) = odepth - 0.5_rb*odepth*odepth
+                  odepth_rec = rec_6*odepth
+                  gassrc = plfrac*(blay+dplankdn*odepth_rec)*atrans(n,lev)
+                  tblind = odtot/(bpade+odtot)
+                  ittot = tblint*tblind + 0.5_rb
+                  tfactot = tfn_tbl(ittot)
+                  bbdtot = plfrac * (blay + tfactot*dplankdn)
+                  bbd = plfrac*(blay+dplankdn*odepth_rec)
+                  atot(n,lev) = 1. - exp_tbl(ittot)
+                  radld(n) = radld(n) - radld(n) * (atrans(n,lev) + &
+                      efclfrac(lev,igc) * (1._rb - atrans(n,lev))) + &
+                      gassrc + cldfmc(igc,lev) * &
+                      (bbdtot * atot(n,lev) - gassrc)
+                  bbugas(n,lev) = plfrac * (blay + dplankup*odepth_rec)
+                  bbutot(n,lev) = plfrac * (blay + tfactot * dplankup)
+               else
+                  tblind = odepth/(bpade+odepth)
+                  itgas = tblint*tblind+0.5_rb
+                  odepth = tau_tbl(itgas)
+                  atrans(n,lev) = 1._rb - exp_tbl(itgas)
+                  tfacgas = tfn_tbl(itgas)
+                  gassrc = atrans(n,lev) * plfrac * (blay + tfacgas*dplankdn)
+                  odtot = odepth + odcld(lev,igc)
+                  tblind = odtot/(bpade+odtot)
+                  ittot = tblint*tblind + 0.5_rb
+                  tfactot = tfn_tbl(ittot)
+                  bbdtot = plfrac * (blay + tfactot*dplankdn)
+                  bbd = plfrac*(blay+tfacgas*dplankdn)
+                  atot(n,lev) = 1._rb - exp_tbl(ittot)
+                  radld(n) = radld(n) - radld(n) * (atrans(n,lev) + &
+                    efclfrac(lev,igc) * (1._rb - atrans(n,lev))) + &
+                    gassrc + cldfmc(igc,lev) * &
+                    (bbdtot * atot(n,lev) - gassrc)
+                  bbugas(n,lev) = plfrac * (blay + tfacgas * dplankup)
+                  bbutot(n,lev) = plfrac * (blay + tfactot * dplankup)
+               endif
+               drd(n,lev-1) = radld(n)
+               radclrd(n) = radclrd(n) + (bbd-radclrd(n)) * atrans(n,lev)
+               crd(n,lev-1) = radclrd(n)
+            enddo
+         else
+!DIR$ VECTOR ALWAYS
+!DIR$ IVDEP
+            do n = 1, ng
+               igc = gidx(n)
+               ib = gband(n)
+               plfrac = fracs(lev,igc)
+               blay = planklay(lev,ib)
+               dplankup = planklev(lev,ib) - blay
+               dplankdn = planklev(lev-1,ib) - blay
+               odepth = secdiff(ib) * taut(lev,igc)
+               if (odepth .lt. 0.0_rb) odepth = 0.0_rb
+               if (odepth .le. 0.06_rb) then
+                  atrans(n,lev) = odepth-0.5_rb*odepth*odepth
+                  odepth = rec_6*odepth
+                  bbd = plfrac*(blay+dplankdn*odepth)
+                  bbugas(n,lev) = plfrac*(blay+dplankup*odepth)
+               else
+                  tblind = odepth/(bpade+odepth)
+                  itr = tblint*tblind+0.5_rb
+                  transc = exp_tbl(itr)
+                  atrans(n,lev) = 1._rb-transc
+                  tausfac = tfn_tbl(itr)
+                  bbd = plfrac*(blay+tausfac*dplankdn)
+                  bbugas(n,lev) = plfrac * (blay + tausfac * dplankup)
+               endif
+               radld(n) = radld(n) + (bbd-radld(n))*atrans(n,lev)
+               drd(n,lev-1) = radld(n)
+               if (iclddn.eq.1) then
+                  radclrd(n) = radclrd(n) + (bbd-radclrd(n)) * atrans(n,lev)
+                  crd(n,lev-1) = radclrd(n)
+               else
+                  radclrd(n) = radld(n)
+                  crd(n,lev-1) = radld(n)
+               endif
+            enddo
+         endif
+      enddo
+
+! Surface emission and reflection, upward radiative transfer loop.
+!DIR$ VECTOR ALWAYS
+!DIR$ IVDEP
+      do n = 1, ng
+         igc = gidx(n)
+         ib = gband(n)
+         rad0 = fracs(1,igc) * plankbnd(ib)
+         reflect = 1._rb - semiss(ib)
+         radlu(n) = rad0 + reflect * radld(n)
+         radclru(n) = rad0 + reflect * radclrd(n)
+         urd(n,0) = radlu(n)
+         cru(n,0) = radclru(n)
+      enddo
+      do lev = 1, nlayers
+         if (icldlyr(lev) .eq. 1) then
+!DIR$ VECTOR ALWAYS
+!DIR$ IVDEP
+            do n = 1, ng
+               igc = gidx(n)
+               gassrc = bbugas(n,lev) * atrans(n,lev)
+               radlu(n) = radlu(n) - radlu(n) * (atrans(n,lev) + &
+                   efclfrac(lev,igc) * (1._rb - atrans(n,lev))) + &
+                   gassrc + cldfmc(igc,lev) * &
+                   (bbutot(n,lev) * atot(n,lev) - gassrc)
+               urd(n,lev) = radlu(n)
+            enddo
+         else
+!DIR$ VECTOR ALWAYS
+!DIR$ IVDEP
+            do n = 1, ng
+               radlu(n) = radlu(n) + (bbugas(n,lev)-radlu(n))*atrans(n,lev)
+               urd(n,lev) = radlu(n)
+            enddo
+         endif
+         if (iclddn.eq.1) then
+!DIR$ VECTOR ALWAYS
+!DIR$ IVDEP
+            do n = 1, ng
+               radclru(n) = radclru(n) + (bbugas(n,lev)-radclru(n))*atrans(n,lev)
+               cru(n,lev) = radclru(n)
+            enddo
+         else
+            do n = 1, ng
+               radclru(n) = radlu(n)
+               cru(n,lev) = radlu(n)
+            enddo
+         endif
+      enddo
+
+! Band sums in the original g-point order, band fluxes.
+      do iband = istart, iend
+         do lev = nlayers, 0, -1
+            su = 0.0_rb
+            sd = 0.0_rb
+            scu = 0.0_rb
+            scd = 0.0_rb
+            do n = bfirst(iband), blast(iband)
+               su = su + urd(n,lev)
+               sd = sd + drd(n,lev)
+               scu = scu + cru(n,lev)
+               scd = scd + crd(n,lev)
+            enddo
+            uflux = su*wtdiff
+            dflux = sd*wtdiff
+            totuflux(lev) = totuflux(lev) + uflux * delwave(iband)
+            totdflux(lev) = totdflux(lev) + dflux * delwave(iband)
+            uclfl = scu*wtdiff
+            dclfl = scd*wtdiff
+            totuclfl(lev) = totuclfl(lev) + uclfl * delwave(iband)
+            totdclfl(lev) = totdclfl(lev) + dclfl * delwave(iband)
+         enddo
+      enddo
+      end subroutine rtrnmc_vec
 
       end module rrtmg_lw_rtrnmc
 
@@ -13010,6 +13245,13 @@ CONTAINS
    call rrtmg_lw_ini(cp)
 
    END SUBROUTINE rrtmg_lwinit
+
+   SUBROUTINE rrtmg_lw_set_vec(on)   ! namelist rrtmg_lw_vec
+   USE rrtmg_lw_rtrnmc, ONLY : lw_vec_mode
+   LOGICAL, INTENT(IN) :: on
+   lw_vec_mode = 0
+   IF ( on ) lw_vec_mode = 1
+   END SUBROUTINE rrtmg_lw_set_vec
 
 
 ! **************************************************************************     

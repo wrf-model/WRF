@@ -600,6 +600,10 @@ use_rap_aero_icbc                   = .false.   ! Set to .true. to ingest real-t
                                      = 99, GFDL (Eta) longwave (semi-supported)
                                           also must use co2tf = 1 for ARW
 
+ rrtmg_sw_vec                        = .true.,  ! RRTMG SW (ra_sw_physics = 4): g-point vectorized two-stream solver;
+                                                  .false.: original band / g-point loop (results differ at round-off)
+ rrtmg_lw_vec                        = .true.,  ! RRTMG LW (ra_lw_physics = 4): g-point vectorized radiative transfer;
+                                                  .false.: original band / g-point loop
  ra_sw_physics (max_dom)             shortwave radiation option
                                      = 0, no shortwave radiation
                                      = 1, Dudhia scheme

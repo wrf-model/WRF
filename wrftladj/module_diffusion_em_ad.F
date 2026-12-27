@@ -7534,6 +7534,10 @@ Tmpv001 =(rdz(i,k+1,j)+rdz(i,k,j))
     REAL, DIMENSION( ims:ime, jms:jme ) &
     :: hpbl
 
+    REAL, DIMENSION( ims:ime, jms:jme ) :: mub_p0   !SHP_shvc SHVC (hybrid_opt=4) not supported: zero mub_p (with c5=c1, c6=c3) gives the hybrid coordinate
+
+    mub_p0 = 0.0   !SHP_shvc
+
 !PART II: CALCULATIONS OF B. S. TRAJECTORY
 
 !LPB[0]
@@ -7549,23 +7553,23 @@ Tmpv001 =(rdz(i,k+1,j)+rdz(i,k,j))
        CALL tke_shear(    tendency, config_flags,                  &
                           defor11, defor22, defor33,               &
                           defor12, defor13, defor23,               &
-                          u, v, w, tke, ust, mu,                   &
-                          c1, c2, fnm, fnp,                        &
+                          u, v, w, tke, ust, mu, mub_p0,           &
+                          c1, c2, c1, fnm, fnp,                        &
                           cf1, cf2, cf3, msftx, msfty,             &
                           xkmh, xkmv,                              &
                           rdx, rdy, zx, zy, rdz, rdzw, dnw, dn,    &
                           ids, ide, jds, jde, kds, kde,            &
                           ims, ime, jms, jme, kms, kme,            &
                           its, ite, jts, jte, kts, kte           )
-       CALL tke_buoyancy( tendency, config_flags, mu,              &
-                          c1, c2,                                  &
+       CALL tke_buoyancy( tendency, config_flags, mu, mub_p0,      &
+                          c1, c2, c1,                              &
                           tke, xkhv, BN2, theta, dt,               &
                           hfx, qfx, qv,  rho,                      &
                           nlflux,                                  &
                           ids, ide, jds, jde, kds, kde,            &
                           ims, ime, jms, jme, kms, kme,            &
                           its, ite, jts, jte, kts, kte           )
-       CALL tke_dissip(   tendency, config_flags, mu, c1, c2,      &
+       CALL tke_dissip(   tendency, config_flags, mu, mub_p0, c1, c2, c1,  &
                           tke, bn2, theta, p8w, t8w, z,            &
                           dx, dy,rdz, rdzw, isotropic,             &
                           msftx, msfty,                            &

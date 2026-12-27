@@ -8,7 +8,7 @@ MODULE module_polarfft
 CONTAINS
 
 SUBROUTINE couple_scalars_for_filter ( field    &
-                 ,mu,mub,c1,c2                  &
+                 ,mu,mub,mub_p,c1,c2,c5         &
                  ,ids,ide,jds,jde,kds,kde       &
                  ,ims,ime,jms,jme,kms,kme       &
                  ,ips,ipe,jps,jpe,kps,kpe       )
@@ -17,15 +17,15 @@ SUBROUTINE couple_scalars_for_filter ( field    &
                          ,ims,ime,jms,jme,kms,kme       &
                          ,ips,ipe,jps,jpe,kps,kpe
    REAL , DIMENSION(ims:ime,kms:kme,jms:jme) , INTENT(INOUT) :: field
-   REAL , DIMENSION(ims:ime,jms:jme) , INTENT(IN) :: mu,mub
-   REAL , DIMENSION(kms:kme) , INTENT(IN) :: c1,c2
+   REAL , DIMENSION(ims:ime,jms:jme) , INTENT(IN) :: mu,mub, mub_p
+   REAL , DIMENSION(kms:kme) , INTENT(IN) :: c1,c2,c5
 
    INTEGER :: i , j , k
 
    DO j = jps, MIN(jpe,jde-1)
    DO k = kps, kpe-1
    DO i = ips, MIN(ipe,ide-1)
-      field(i,k,j)=field(i,k,j)*(  (c1(k)*mu(i,j))+(c1(k)*mub(i,j)+c2(k)))
+      field(i,k,j)=field(i,k,j)*(  (c1(k)*mu(i,j))+(c1(k)*(mub(i,j)-mub_p(i,j))+c2(k)+c5(k)*mub_p(i,j)))
    END DO
    END DO
    END DO
@@ -33,7 +33,7 @@ SUBROUTINE couple_scalars_for_filter ( field    &
 END SUBROUTINE couple_scalars_for_filter
 
 SUBROUTINE uncouple_scalars_for_filter ( field    &
-                 ,mu,mub,c1,c2                  &
+                 ,mu,mub,mub_p,c1,c2,c5         &
                  ,ids,ide,jds,jde,kds,kde       &
                  ,ims,ime,jms,jme,kms,kme       &
                  ,ips,ipe,jps,jpe,kps,kpe       )
@@ -42,15 +42,15 @@ SUBROUTINE uncouple_scalars_for_filter ( field    &
                          ,ims,ime,jms,jme,kms,kme       &
                          ,ips,ipe,jps,jpe,kps,kpe
    REAL , DIMENSION(ims:ime,kms:kme,jms:jme) , INTENT(INOUT) :: field
-   REAL , DIMENSION(ims:ime,jms:jme) , INTENT(IN) :: mu,mub
-   REAL , DIMENSION(kms:kme) , INTENT(IN) :: c1,c2
+   REAL , DIMENSION(ims:ime,jms:jme) , INTENT(IN) :: mu,mub,mub_p
+   REAL , DIMENSION(kms:kme) , INTENT(IN) :: c1,c2,c5
 
    INTEGER :: i , j , k
 
    DO j = jps, MIN(jpe,jde-1)
    DO k = kps, kpe-1
    DO i = ips, MIN(ipe,ide-1)
-      field(i,k,j)=field(i,k,j)/(  (c1(k)*mu(i,j))+(c1(k)*mub(i,j)+c2(k)))
+      field(i,k,j)=field(i,k,j)/(  (c1(k)*mu(i,j))+(c1(k)*(mub(i,j)-mub_p(i,j))+c2(k)+c5(k)*mub_p(i,j)))
    END DO
    END DO
    END DO

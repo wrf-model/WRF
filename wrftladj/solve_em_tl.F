@@ -126,6 +126,8 @@ SUBROUTINE solve_em_tl ( grid , config_flags  &
    ! Whether advection should produce decoupled horizontal and vertical advective tendency outputs
    LOGICAL                        :: tenddec
 
+   real ,DIMENSION(grid%sm31:grid%em31,grid%sm33:grid%em33) :: mub_p0   !SHP_shvc SHVC (hybrid_opt=4) not supported: zero mub_p (with c5=c1, c6=c3) gives the hybrid coordinate
+
    ! Flag for producing diagnostic fields (e.g., radar reflectivity)
    LOGICAL                        :: diag_flag
 
@@ -241,6 +243,10 @@ SUBROUTINE solve_em_tl ( grid , config_flags  &
                              sids, side, sjds, sjde, skds, skde,    &
                              sims, sime, sjms, sjme, skms, skme,    &
                              sips, sipe, sjps, sjpe, skps, skpe    )
+   mub_p0 = 0.0   !SHP_shvc
+   IF ( config_flags%hybrid_opt == 4 ) THEN   !SHP_shvc
+      CALL wrf_error_fatal( 'WRFPlus does not work with SHVC (hybrid_opt = 4)' )
+   END IF
    k_start         = kps
    k_end           = kpe
 
@@ -1848,8 +1854,8 @@ BENCH_END(g_small_step_finish_tim)
              CALL rk_update_scalar_pd( im, im,                                  &
                                        chem_old(ims,kms,jms,im),                &
                                        chem_tend(ims,kms,jms,im),               &
-                                       grid%c1h, grid%c2h,                      &
-                                       grid%mu_1, grid%mu_1, grid%mub, &
+                                       grid%c1h, grid%c2h, grid%c1h,            &
+                                       grid%mu_1, grid%mu_1, grid%mub, mub_p0, &
                                        rk_step, dt_rk, grid%spec_zone,          &
                                        config_flags,                            &
                                        ids, ide, jds, jde, kds, kde,            &
@@ -2532,8 +2538,8 @@ BENCH_START(g_tracer_adv_tim)
 
 !!!!! REPLACE WITH g_relax_bdy_scalar WHEN tracer IS NEEDED. Ning Pan
              CALL relax_bdy_scalar ( tracer_tend(ims,kms,jms,ic),                                  &
-                                     tracer(ims,kms,jms,ic),  grid%mut,                            &
-                                     grid%c1h, grid%c2h,                                           &
+                                     tracer(ims,kms,jms,ic),  grid%mut, mub_p0,                    &
+                                     grid%c1h, grid%c2h, grid%c1h,                                 &
                                      tracer_bxs(jms,kms,1,ic),tracer_bxe(jms,kms,1,ic),            &
                                      tracer_bys(ims,kms,1,ic),tracer_bye(ims,kms,1,ic),            &
                                      tracer_btxs(jms,kms,1,ic),tracer_btxe(jms,kms,1,ic),          &
@@ -2858,8 +2864,8 @@ BENCH_END(g_calc_p_rho_tim)
              IF ( config_flags%coupled_filtering ) THEN
              CALL couple_scalars_for_filter ( FIELD=moist(ims,kms,jms,im)        &
                     ,MU=grid%mu_2 , MUB=grid%mub                                 &
-                    ,C1=grid%c1h , C2=grid%c2h                                   &
-                    ,ids=ids,ide=ide,jds=jds,jde=jde,kds=kds,kde=kde             &
+                    ,mub_p=mub_p0 ,C1=grid%c1h , C2=grid%c2h                                   &
+                    ,c5=grid%c1h ,ids=ids,ide=ide,jds=jds,jde=jde,kds=kds,kde=kde             &
                     ,ims=ims,ime=ime,jms=jms,jme=jme,kms=kms,kme=kme             &
                     ,ips=ips,ipe=ipe,jps=jps,jpe=jpe,kps=kps,kpe=kpe          )
              END IF
@@ -2890,8 +2896,8 @@ BENCH_END(g_calc_p_rho_tim)
              IF ( config_flags%coupled_filtering ) THEN
              CALL uncouple_scalars_for_filter ( FIELD=moist(ims,kms,jms,im)      &
                     ,MU=grid%mu_2 , MUB=grid%mub                                 &
-                    ,C1=grid%c1h , C2=grid%c2h                                   &
-                    ,ids=ids,ide=ide,jds=jds,jde=jde,kds=kds,kde=kde             &
+                    ,mub_p=mub_p0 ,C1=grid%c1h , C2=grid%c2h                                   &
+                    ,c5=grid%c1h ,ids=ids,ide=ide,jds=jds,jde=jde,kds=kds,kde=kde             &
                     ,ims=ims,ime=ime,jms=jms,jme=jme,kms=kms,kme=kme             &
                     ,ips=ips,ipe=ipe,jps=jps,jpe=jpe,kps=kps,kpe=kpe          )
              END IF
@@ -2904,8 +2910,8 @@ BENCH_END(g_calc_p_rho_tim)
              IF ( config_flags%coupled_filtering ) THEN
              CALL couple_scalars_for_filter ( FIELD=chem(ims,kms,jms,im)         &
                     ,MU=grid%mu_2 , MUB=grid%mub                                 &
-                    ,C1=grid%c1h , C2=grid%c2h                                   &
-                    ,ids=ids,ide=ide,jds=jds,jde=jde,kds=kds,kde=kde             &
+                    ,mub_p=mub_p0 ,C1=grid%c1h , C2=grid%c2h                                   &
+                    ,c5=grid%c1h ,ids=ids,ide=ide,jds=jds,jde=jde,kds=kds,kde=kde             &
                     ,ims=ims,ime=ime,jms=jms,jme=jme,kms=kms,kme=kme             &
                     ,ips=ips,ipe=ipe,jps=jps,jpe=jpe,kps=kps,kpe=kpe           )
              END IF
@@ -2936,8 +2942,8 @@ BENCH_END(g_calc_p_rho_tim)
              IF ( config_flags%coupled_filtering ) THEN
              CALL uncouple_scalars_for_filter ( FIELD=chem(ims,kms,jms,im)       &
                     ,MU=grid%mu_2 , MUB=grid%mub                                 &
-                    ,C1=grid%c1h , C2=grid%c2h                                   &
-                    ,ids=ids,ide=ide,jds=jds,jde=jde,kds=kds,kde=kde             &
+                    ,mub_p=mub_p0 ,C1=grid%c1h , C2=grid%c2h                                   &
+                    ,c5=grid%c1h ,ids=ids,ide=ide,jds=jds,jde=jde,kds=kds,kde=kde             &
                     ,ims=ims,ime=ime,jms=jms,jme=jme,kms=kms,kme=kme             &
                     ,ips=ips,ipe=ipe,jps=jps,jpe=jpe,kps=kps,kpe=kpe          )
              END IF
@@ -2949,8 +2955,8 @@ BENCH_END(g_calc_p_rho_tim)
              IF ( config_flags%coupled_filtering ) THEN
              CALL couple_scalars_for_filter ( FIELD=tracer(ims,kms,jms,im)       &
                     ,MU=grid%mu_2 , MUB=grid%mub                                 &
-                    ,C1=grid%c1h , C2=grid%c2h                                   &
-                    ,ids=ids,ide=ide,jds=jds,jde=jde,kds=kds,kde=kde             &
+                    ,mub_p=mub_p0 ,C1=grid%c1h , C2=grid%c2h                                   &
+                    ,c5=grid%c1h ,ids=ids,ide=ide,jds=jds,jde=jde,kds=kds,kde=kde             &
                     ,ims=ims,ime=ime,jms=jms,jme=jme,kms=kms,kme=kme             &
                     ,ips=ips,ipe=ipe,jps=jps,jpe=jpe,kps=kps,kpe=kpe           )
              END IF
@@ -2981,8 +2987,8 @@ BENCH_END(g_calc_p_rho_tim)
              IF ( config_flags%coupled_filtering ) THEN
              CALL uncouple_scalars_for_filter ( FIELD=tracer(ims,kms,jms,im)     &
                     ,MU=grid%mu_2 , MUB=grid%mub                                 &
-                    ,C1=grid%c1h , C2=grid%c2h                                   &
-                    ,ids=ids,ide=ide,jds=jds,jde=jde,kds=kds,kde=kde             &
+                    ,mub_p=mub_p0 ,C1=grid%c1h , C2=grid%c2h                                   &
+                    ,c5=grid%c1h ,ids=ids,ide=ide,jds=jds,jde=jde,kds=kds,kde=kde             &
                     ,ims=ims,ime=ime,jms=jms,jme=jme,kms=kms,kme=kme             &
                     ,ips=ips,ipe=ipe,jps=jps,jpe=jpe,kps=kps,kpe=kpe          )
              END IF
@@ -2995,8 +3001,8 @@ BENCH_END(g_calc_p_rho_tim)
              IF ( config_flags%coupled_filtering ) THEN
              CALL couple_scalars_for_filter ( FIELD=scalar(ims,kms,jms,im)     &
                   ,MU=grid%mu_2 , MUB=grid%mub                                 &
-                  ,C1=grid%c1h , C2=grid%c2h                                   &
-                  ,ids=ids,ide=ide,jds=jds,jde=jde,kds=kds,kde=kde             &
+                  ,mub_p=mub_p0 ,C1=grid%c1h , C2=grid%c2h                                   &
+                  ,c5=grid%c1h ,ids=ids,ide=ide,jds=jds,jde=jde,kds=kds,kde=kde             &
                   ,ims=ims,ime=ime,jms=jms,jme=jme,kms=kms,kme=kme             &
                   ,ips=ips,ipe=ipe,jps=jps,jpe=jpe,kps=kps,kpe=kpe          )
              END IF
@@ -3027,8 +3033,8 @@ BENCH_END(g_calc_p_rho_tim)
              IF ( config_flags%coupled_filtering ) THEN
              CALL uncouple_scalars_for_filter ( FIELD=scalar(ims,kms,jms,im)   &
                   ,MU=grid%mu_2 , MUB=grid%mub                                 &
-                  ,C1=grid%c1h , C2=grid%c2h                                   &
-                  ,ids=ids,ide=ide,jds=jds,jde=jde,kds=kds,kde=kde             &
+                  ,mub_p=mub_p0 ,C1=grid%c1h , C2=grid%c2h                                   &
+                  ,c5=grid%c1h ,ids=ids,ide=ide,jds=jds,jde=jde,kds=kds,kde=kde             &
                   ,ims=ims,ime=ime,jms=jms,jme=jme,kms=kms,kme=kme             &
                   ,ips=ips,ipe=ipe,jps=jps,jpe=jpe,kps=kps,kpe=kpe          )
              END IF

@@ -389,8 +389,9 @@ BENCH_START(cal_phy_tend)
       DO ij = 1 , grid%num_tiles
 
         CALL wrf_debug ( 200 , ' call calculate_phy_tend' )
-        CALL calculate_phy_tend (config_flags,grid%c1h,grid%c2h,       &
+        CALL calculate_phy_tend (config_flags,grid%c1h,grid%c2h, grid%c5h,  &
                      grid%mut,grid%muu,grid%muv,pi_phy,                &
+                     grid%mub_p,grid%muu_p,grid%muv_p,                 &
                      grid%rthraten,                                    &
                      grid%rublten,grid%rvblten,grid%rthblten,          &
                      grid%rqvblten,grid%rqcblten,grid%rqiblten,        &
@@ -840,7 +841,7 @@ BENCH_END(update_phy_ten_tim)
                                grid%ru_tendf_stoch,                          &
                                grid%rv_tendf_stoch,                          &
                                grid%rt_tendf_stoch,                          &
-                               grid%mu_2, grid%mub, grid%c1h, grid%c2h,      &
+                               grid%mu_2, grid%mub, grid%mub_p, grid%c1h, grid%c2h, grid%c5h,   &
                                ids, ide, jds, jde, kds, kde,                 &
                                ims, ime, jms, jme, kms, kme,                 &
                                grid%i_start(ij), grid%i_end(ij),             &
@@ -914,7 +915,7 @@ BENCH_START(tke_rhs_tim)
                          grid%defor33,                                &
                          grid%defor12,grid%defor13,grid%defor23,      &
                          grid%u_2,grid%v_2,grid%w_2,grid%div,         &
-                         grid%tke_2,grid%mut,grid%c1h,grid%c2h,       &
+                         grid%tke_2,grid%mut,grid%mub_p,grid%c1h,grid%c2h,grid%c5h,  &
                          th_phy,p_phy,p8w,t8w,grid%z,grid%fnm,        & 
                          grid%fnp,grid%cf1,grid%cf2,grid%cf3,         &     
                          grid%msftx,grid%msfty,grid%xkmh,             &
@@ -982,7 +983,9 @@ BENCH_END(tke_rhs_tim)
                    model_config_rec%nobs_err_flds,                      &
                    grid%fdob%nstat, grid%fdob%varobs, grid%fdob%errf,   &
                    grid%dx, grid%KPBL,grid%HT,                          &
-                   grid%mut, grid%muu, grid%muv, grid%c1h, grid%c2h,    &
+                   grid%mut, grid%muu, grid%muv,                        &
+                   grid%mub_p, grid%muu_p, grid%muv_p,                  &
+                   grid%c1h, grid%c2h, grid%c5h,                        &
                    grid%msftx, grid%msfty, grid%msfux, grid%msfuy, grid%msfvx, grid%msfvy, &
                    p_phy, t_tendf, t0,                                  &
                    grid%u_2, grid%v_2, grid%th_phy_m_t0,                &
@@ -1037,14 +1040,14 @@ BENCH_END(tke_rhs_tim)
                                                tracer_tend, num_tracer,                                   &
                                                grid%u_2, grid%v_2,grid%w_2,grid%dt,                       &
                                                grid%t_2,grid%u_base,grid%v_base,grid%t_base,grid%qv_base, &
-                                               grid%mut,grid%tke_2,th_phy,config_flags,                   &
+                                               grid%mut,grid%mub_p,grid%tke_2,th_phy,config_flags,        &
                                                moist, chem, scalar, tracer,                               &
                                                grid%xkmv, grid%xkhv, grid%xkmh, config_flags%km_opt,      &
                                                grid%fnm, grid%fnp, grid%dn, grid%dnw, grid%rdz, grid%rdzw,&
                                                grid%hfx, grid%qfx, grid%ustm, grid%rho,                   &
                                                grid%nlflux, grid%gamu, grid%gamv,                         & 
                                                grid%xkmv_meso, grid%l_diss,                               &
-                                               grid%c1h, grid%c2h, grid%c1f, grid%c2f,                    &
+                                               grid%c1h, grid%c2h, grid%c1f, grid%c2f, grid%c5h, grid%c5f,&
                                                ids, ide, jds, jde, kds, kde,                              &
                                                ims, ime, jms, jme, kms, kme,                              &
                                                grid%i_start(ij), grid%i_end(ij),                          &

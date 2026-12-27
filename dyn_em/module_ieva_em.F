@@ -48,8 +48,8 @@ END FUNCTION CHK_IEVA
 
 SUBROUTINE WW_SPLIT(wwE, wwI,                         &
                     u, v, ww,                         &
-                    mut, rdnw, msfty,                 &
-                    c1f, c2f,                         &
+                    mut, mub_p, rdnw, msfty,          &
+                    c1f, c2f, c5f,                    &
                     rdx, rdy, msfux, msfuy,           &
                     msfvx, msfvy, dt,                 &
                     config_flags, rk_step,            &
@@ -68,10 +68,10 @@ SUBROUTINE WW_SPLIT(wwE, wwI,                         &
 
    REAL, DIMENSION( ims:ime, kms:kme , jms:jme ), INTENT(INOUT) ::  wwE, wwI
 
-   REAL, DIMENSION( ims:ime, jms:jme ), INTENT(IN   ) :: mut
+   REAL, DIMENSION( ims:ime, jms:jme ), INTENT(IN   ) :: mut, mub_p
 
    REAL, DIMENSION( kms:kme ), INTENT(IN   ) :: rdnw 
-   REAL, DIMENSION( kms:kme ), INTENT(IN   ) :: c1f, c2f
+   REAL, DIMENSION( kms:kme ), INTENT(IN   ) :: c1f, c2f, c5f
 
    REAL, INTENT(IN)    :: dt
    REAL, INTENT(IN)    :: rdx, rdy
@@ -229,7 +229,7 @@ SUBROUTINE WW_SPLIT(wwE, wwI,                         &
            
            cw_max = max(alpha_max - dt*Ceps*sqrt(cx**2 + cy**2),0.0)       ! simpler adjusted max vertical courant
 
-           cr     = ww(i,k,j) * dt * rdnw(k) / (c1f(k)*mut(i,j)+c2f(k))    ! the actual vertical courant number
+           cr     = ww(i,k,j) * dt * rdnw(k) / (c1f(k)*(mut(i,j)-mub_p(i,j))+c2f(k)+c5f(k)*mub_p(i,j))    ! the actual vertical courant number
          
            IF( cw_max > 0.0 ) THEN
                       
@@ -428,8 +428,8 @@ END SUBROUTINE TRIDIAG
 !-------------------------------------------------------------------------------
 !
 
-SUBROUTINE CALC_MUT_NEW( u, v, c1h, c2h,                     &
-                         mut_old, muu, muv, mut_new,         &
+SUBROUTINE CALC_MUT_NEW( u, v, c1h, c2h, c5h,                &
+                         mut_old, muu, muv, mut_new, muu_p, muv_p,  &
                          dt, rdx, rdy, msftx, msfty,         &
                          msfux, msfuy, msfvx, msfvx_inv,     &
                          msfvy, rdnw,                        &
@@ -451,9 +451,10 @@ SUBROUTINE CALC_MUT_NEW( u, v, c1h, c2h,                     &
                                                             msftx, msfty, &
                                                             msfux, msfuy, &
                                                             msfvx, msfvy, &
-                                                            msfvx_inv
+                                                            msfvx_inv,    &
+                                                            muu_p, muv_p
    REAL , DIMENSION( kms:kme ) , INTENT(IN   ) :: rdnw
-   REAL , DIMENSION( kms:kme ) , INTENT(IN   ) :: c1h, c2h
+   REAL , DIMENSION( kms:kme ) , INTENT(IN   ) :: c1h, c2h, c5h
    
    REAL , DIMENSION( ims:ime, jms:jme ) , INTENT(OUT  ) :: mut_new
    REAL , INTENT(IN)  :: dt, rdx, rdy
@@ -517,8 +518,10 @@ SUBROUTINE CALC_MUT_NEW( u, v, c1h, c2h,                     &
         DO i = i_start, i_end
 
         divv(i,k) = (msftx(i,j) / rdnw(k)) *                                                                        &
-            (rdx*((c1h(k)*muu(i+1,j)+c2h(k))*u(i+1,k,j)/msfuy(i+1,j)-(c1h(k)*muu(i,j)+c2h(k))*u(i,k,j)/msfuy(i,j))  &
-            +rdy*((c1h(k)*muv(i,j+1)+c2h(k))*v(i,k,j+1)*msfvx_inv(i,j+1)-(c1h(k)*muv(i,j)+c2h(k))*v(i,k,j)*msfvx_inv(i,j)) )
+            (rdx*((c1h(k)*(muu(i+1,j)-muu_p(i+1,j))+c2h(k)+c5h(k)*muu_p(i+1,j))*u(i+1,k,j)/msfuy(i+1,j)       &
+                 -(c1h(k)*(muu(i,j)-muu_p(i,j))+c2h(k)+c5h(k)*muu_p(i,j))*u(i,k,j)/msfuy(i,j))                &
+            +rdy*((c1h(k)*(muv(i,j+1)-muv_p(i,j+1))+c2h(k)+c5h(k)*muv_p(i,j+1))*v(i,k,j+1)*msfvx_inv(i,j+1)   &
+                 -(c1h(k)*(muv(i,j)-muv_p(i,j))+c2h(k)+c5h(k)*muv_p(i,j))*v(i,k,j)*msfvx_inv(i,j)) )
                                   
         dmdt(i) = dmdt(i) + divv(i,k)
 
@@ -559,8 +562,8 @@ END SUBROUTINE CALC_MUT_NEW
 !
 SUBROUTINE advect_ph_implicit( ph, pho, tendency, phb,        &
                                ru, rv, wwE, wwI, w,           &
-                               c1, c2,                        &
-                               mut, config_flags,             &
+                               c1, c2, c5,                    &
+                               mut, mub_p, config_flags,      &
                                msfux, msfuy, msfvx, msfvy,    &
                                msftx, msfty,                  &
                                fzm, fzp,                      &
@@ -589,7 +592,7 @@ SUBROUTINE advect_ph_implicit( ph, pho, tendency, phb,        &
                                                                       wwE,   &
                                                                       w
 
-   REAL , DIMENSION( ims:ime , jms:jme ) , INTENT(IN   ) :: mut
+   REAL , DIMENSION( ims:ime , jms:jme ) , INTENT(IN   ) :: mut, mub_p
    REAL , DIMENSION( ims:ime , kms:kme , jms:jme ) , INTENT(INOUT) :: tendency
 
    REAL , DIMENSION( ims:ime , jms:jme ) ,         INTENT(IN   ) :: msfux,  &
@@ -603,7 +606,8 @@ SUBROUTINE advect_ph_implicit( ph, pho, tendency, phb,        &
                                                                   fzp,  &
                                                                   rdzw, &
                                                                   c1,   &
-                                                                  c2
+                                                                  c2,   &
+                                                                  c5
 
    REAL ,                                        INTENT(IN   ) :: rdx,  &
                                                                   rdy
@@ -642,7 +646,7 @@ SUBROUTINE advect_ph_implicit( ph, pho, tendency, phb,        &
 ! Divide my mu(i,j) to make sure the diagnonal term is ~O(1)
 
 ! Upwind
-         wiC     = 0.5*wwI(i,k,j)*(rdzw(k-1)+rdzw(k)) * msfty(i,j) / (c1(k)*mut(i,j)+c2(k))
+         wiC     = 0.5*wwI(i,k,j)*(rdzw(k-1)+rdzw(k)) * msfty(i,j) / (c1(k)*(mut(i,j)-mub_p(i,j))+c2(k)+c5(k)*mub_p(i,j))
          at(i,k) = - dt_rk*max(wiC,0.0)
          ct(i,k) =   dt_rk*min(wiC,0.0)
          btmp(i) =   - at(i,k) - ct(i,k)
@@ -666,7 +670,7 @@ SUBROUTINE advect_ph_implicit( ph, pho, tendency, phb,        &
 ! Eq here is more complicated because the solution to the tridiagonal is in phi', not total
 ! phi.  So we retain the vertical advection of phb on RHS.
 
-         rt(i,k) = tendency(i,k,j) * dt_rk * msfty(i,j) / (c1(k)*mut(i,j)+c2(k))        &
+         rt(i,k) = tendency(i,k,j) * dt_rk * msfty(i,j) / (c1(k)*(mut(i,j)-mub_p(i,j))+c2(k)+c5(k)*mub_p(i,j))        &
 !                  - weL*ph (i,k-1,j)     + (weL + weR)*ph (i,k,j) - weR*ph (i,k+1,j)     &
 !                  - weL*phb(i,k-1,j)     + (weL + weR)*phb(i,k,j) - weR*phb(i,k+1,j)     &            
                  - at(i,k)*pho(i,k-1,j) -     btmp(i)*pho(i,k,j) - ct(i,k)*pho(i,k+1,j) &
@@ -690,7 +694,7 @@ SUBROUTINE advect_ph_implicit( ph, pho, tendency, phb,        &
      DO k = kts+1, ktf
        DO i = i_start, i_end
      
-         tendency(i,k,j) = sngl(bb(i,k)) * (c1(k)*mut(i,j)+c2(k)) / dt_rk / msfty(i,j)
+         tendency(i,k,j) = sngl(bb(i,k)) * (c1(k)*(mut(i,j)-mub_p(i,j))+c2(k)+c5(k)*mub_p(i,j)) / dt_rk / msfty(i,j)
        
        ENDDO
      ENDDO
@@ -704,8 +708,8 @@ END SUBROUTINE advect_ph_implicit
 !
 SUBROUTINE advect_s_implicit( s, s_old, tendency,            &
                               ru, rv, rom,                   &
-                              c1, c2,                        &
-                              mut_old, mut, mut_new,         &
+                              c1, c2, c5,                    &
+                              mut_old, mut, mut_new, mub_p,  &
                               config_flags,                  &
                               msfux, msfuy, msfvx, msfvy,    &
                               msftx, msfty,                  &
@@ -738,7 +742,7 @@ SUBROUTINE advect_s_implicit( s, s_old, tendency,            &
 ! mut_new ==> "n+1*" estimated column needed for dynamical variables where we dont
 !            have time-avg column mass.  For scalars (not theta) mut_new == mut
 
-   REAL , DIMENSION( ims:ime , jms:jme ) , INTENT(IN) :: mut, mut_old, mut_new
+   REAL , DIMENSION( ims:ime , jms:jme ) , INTENT(IN) :: mut, mut_old, mut_new, mub_p
 
 !-------------------------------------------------------------------------------
    
@@ -755,7 +759,8 @@ SUBROUTINE advect_s_implicit( s, s_old, tendency,            &
                                                                   fzp,  &
                                                                   rdzw, &
                                                                   c1,   &
-                                                                  c2
+                                                                  c2,   &
+                                                                  c5
 
    REAL ,                                        INTENT(IN   ) :: rdx,  &
                                                                   rdy
@@ -805,15 +810,15 @@ SUBROUTINE advect_s_implicit( s, s_old, tendency,            &
 
          ! Redefine mass fluxes with new temporary column mass
        
-         wiL   = rom(i,k,  j) * rdzw(k) / (c1(k)*mut_new(i,j)+c2(k))
-         wiR   = rom(i,k+1,j) * rdzw(k) / (c1(k)*mut_new(i,j)+c2(k))
+         wiL   = rom(i,k,  j) * rdzw(k) / (c1(k)*(mut_new(i,j)-mub_p(i,j))+c2(k)+c5(k)*mub_p(i,j))
+         wiR   = rom(i,k+1,j) * rdzw(k) / (c1(k)*(mut_new(i,j)-mub_p(i,j))+c2(k)+c5(k)*mub_p(i,j))
 
          at(i,k) = - dt_rk*max(wiL,0.0)
          ct(i,k) =   dt_rk*min(wiR,0.0)
          btmp(i) =   dt_rk*(max(wiR,0.0) - min(wiL,0.0))
          bt(i,k) = 1.0 + btmp(i)
          rt(i,k) = dt_rk*tendency(i,k,j)  &
-                   - (c1(k)*mut_old(i,j)+c2(k))*(at(i,k)*s_old(i,km1,j) + btmp(i)*s_old(i,k,j) + ct(i,k)*s_old(i,kp1,j))
+                   - (c1(k)*(mut_old(i,j)-mub_p(i,j))+c2(k)+c5(k)*mub_p(i,j))*(at(i,k)*s_old(i,km1,j) + btmp(i)*s_old(i,k,j) + ct(i,k)*s_old(i,kp1,j))
        ENDDO
      ENDDO
       
@@ -837,8 +842,8 @@ END SUBROUTINE advect_s_implicit
 !
 SUBROUTINE advect_u_implicit( u, u_old, tendency,            &
                               ru, rv, rom,                   &
-                              c1, c2,                        &
-                              muu_old, muu, muu_new,         &
+                              c1, c2, c5,                    &
+                              muu_old, muu, muu_new, muu_p,  &
                               config_flags,                  &
                               msfux, msfuy, msfvx, msfvy,    &
                               msftx, msfty,                  &
@@ -872,7 +877,7 @@ SUBROUTINE advect_u_implicit( u, u_old, tendency,            &
 ! mu_new ==> "n+1*" estimated column needed for dynamical variables where we dont
 !            have time-avg column mass.  For scalars (not theta) mut_new == mut
 
-   REAL , DIMENSION( ims:ime , jms:jme ) , INTENT(IN) :: muu, muu_old, muu_new
+   REAL , DIMENSION( ims:ime , jms:jme ) , INTENT(IN) :: muu, muu_old, muu_new, muu_p
 
 !-------------------------------------------------------------------------------
 
@@ -889,7 +894,8 @@ SUBROUTINE advect_u_implicit( u, u_old, tendency,            &
                                                                   fzp,  &
                                                                   rdzw, &
                                                                   c1,   &
-                                                                  c2
+                                                                  c2,   &
+                                                                  c5
 
    REAL ,                                        INTENT(IN   ) :: rdx,  &
                                                                   rdy
@@ -948,15 +954,15 @@ SUBROUTINE advect_u_implicit( u, u_old, tendency,            &
        DO i = i_start, i_end
 
 ! SO IMPORTANT to * 1/DZ HERE CAUSE IT CHANGES Wi* SIGN TO BE CORRECT FOR UPWINDING!!!!
-         wiL   = 0.5*(rom(i-1,k,  j)+rom(i,k,  j)) * rdzw(k) * msfuy(i,j) / (c1(k)*muu_new(i,j)+c2(k)) 
-         wiR   = 0.5*(rom(i-1,k+1,j)+rom(i,k+1,j)) * rdzw(k) * msfuy(i,j) / (c1(k)*muu_new(i,j)+c2(k)) 
+         wiL   = 0.5*(rom(i-1,k,  j)+rom(i,k,  j)) * rdzw(k) * msfuy(i,j) / (c1(k)*(muu_new(i,j)-muu_p(i,j))+c2(k)+c5(k)*muu_p(i,j))
+         wiR   = 0.5*(rom(i-1,k+1,j)+rom(i,k+1,j)) * rdzw(k) * msfuy(i,j) / (c1(k)*(muu_new(i,j)-muu_p(i,j))+c2(k)+c5(k)*muu_p(i,j))
        
          at(i,k) = - dt_rk*max(wiL,0.0)
          ct(i,k) =   dt_rk*min(wiR,0.0) 
          btmp(i) =   dt_rk*(max(wiR,0.0) - min(wiL,0.0)) 
          bt(i,k) = 1.0 + btmp(i)
          rt(i,k) = dt_rk*tendency(i,k,j)*msfuy(i,j)  &
-                 - (c1(k)*muu_old(i,j)+c2(k))*(at(i,k)*u_old(i,km1,j) + btmp(i)*u_old(i,k,j) + ct(i,k)*u_old(i,kp1,j))
+                 - (c1(k)*(muu_old(i,j)-muu_p(i,j))+c2(k)+c5(k)*muu_p(i,j))*(at(i,k)*u_old(i,km1,j) + btmp(i)*u_old(i,k,j) + ct(i,k)*u_old(i,kp1,j))
        
        ENDDO
      ENDDO
@@ -979,8 +985,8 @@ END SUBROUTINE advect_u_implicit
 !
 SUBROUTINE advect_v_implicit( v, v_old, tendency,            &
                               ru, rv, rom,                   &
-                              c1, c2,                        &
-                              muv_old, muv, muv_new,         &
+                              c1, c2, c5,                    &
+                              muv_old, muv, muv_new, muv_p,  &
                               config_flags,                  &
                               msfux, msfuy, msfvx, msfvy,    &
                               msftx, msfty,                  &
@@ -1014,7 +1020,7 @@ SUBROUTINE advect_v_implicit( v, v_old, tendency,            &
 ! mu_new ==> "n+1*" estimated column needed for dynamical variables where we dont
 !            have time-avg column mass.  For scalars (not theta) mut_new == mut
 
-   REAL , DIMENSION( ims:ime , jms:jme ) , INTENT(IN) :: muv, muv_old, muv_new
+   REAL , DIMENSION( ims:ime , jms:jme ) , INTENT(IN) :: muv, muv_old, muv_new, muv_p
 
 !-------------------------------------------------------------------------------
 
@@ -1031,7 +1037,8 @@ SUBROUTINE advect_v_implicit( v, v_old, tendency,            &
                                                                   fzp,  &
                                                                   rdzw, &
                                                                   c1,   &
-                                                                  c2
+                                                                  c2,   &
+                                                                  c5
 
    REAL ,                                        INTENT(IN   ) :: rdx,  &
                                                                   rdy
@@ -1087,15 +1094,15 @@ SUBROUTINE advect_v_implicit( v, v_old, tendency,            &
        DO i = i_start, i_end
      
 
-         wiL   = 0.5*(rom(i,k,  j-1)+rom(i,k,  j)) * rdzw(k) * msfvy(i,j) / (c1(k)*muv_new(i,j)+c2(k)) 
-         wiR   = 0.5*(rom(i,k+1,j-1)+rom(i,k+1,j)) * rdzw(k) * msfvy(i,j) / (c1(k)*muv_new(i,j)+c2(k))
+         wiL   = 0.5*(rom(i,k,  j-1)+rom(i,k,  j)) * rdzw(k) * msfvy(i,j) / (c1(k)*(muv_new(i,j)-muv_p(i,j))+c2(k)+c5(k)*muv_p(i,j))
+         wiR   = 0.5*(rom(i,k+1,j-1)+rom(i,k+1,j)) * rdzw(k) * msfvy(i,j) / (c1(k)*(muv_new(i,j)-muv_p(i,j))+c2(k)+c5(k)*muv_p(i,j))
        
          at(i,k) = - dt_rk*max(wiL,0.0)
          ct(i,k) =   dt_rk*min(wiR,0.0)
          btmp(i) =   dt_rk*(max(wiR,0.0) - min(wiL,0.0))
          bt(i,k) = 1.0 + btmp(i)
          rt(i,k) = dt_rk*tendency(i,k,j) * msfvx(i,j) &
-                 - (c1(k)*muv_old(i,j)+c2(k))*(at(i,k)*v_old(i,km1,j) + btmp(i)*v_old(i,k,j) + ct(i,k)*v_old(i,kp1,j))
+                 - (c1(k)*(muv_old(i,j)-muv_p(i,j))+c2(k)+c5(k)*muv_p(i,j))*(at(i,k)*v_old(i,km1,j) + btmp(i)*v_old(i,k,j) + ct(i,k)*v_old(i,kp1,j))
        
        ENDDO
      ENDDO
@@ -1120,9 +1127,9 @@ END SUBROUTINE advect_v_implicit
 SUBROUTINE advect_w_implicit( w, w_old, tendency,            &
                               utend, vtend, ht, rom,         &
                               ph_new, ph_old, ph_tend,       &
-                              c1, c2,                        &
+                              c1, c2, c5,                    &
                               cf1, cf2, cf3,                 &
-                              mut_old, mut, mut_new,         &
+                              mut_old, mut, mut_new, mub_p,  &
                               config_flags,                  &                              
                               msfux, msfuy, msfvx, msfvy,    &
                               msftx, msfty,                  &
@@ -1159,7 +1166,7 @@ SUBROUTINE advect_w_implicit( w, w_old, tendency,            &
 ! mu_new ==> "n+1*" estimated column needed for dynamical variables where we dont
 !            have time-avg column mass.  For scalars (not theta) mut_new == mut
 
-   REAL , DIMENSION( ims:ime , jms:jme ) , INTENT(IN) :: mut, mut_old, mut_new
+   REAL , DIMENSION( ims:ime , jms:jme ) , INTENT(IN) :: mut, mut_old, mut_new, mub_p
 
 !-------------------------------------------------------------------------------
    
@@ -1177,7 +1184,8 @@ SUBROUTINE advect_w_implicit( w, w_old, tendency,            &
                                                                   fzp,  &
                                                                   rdzu, &
                                                                   c1,   &
-                                                                  c2
+                                                                  c2,   &
+                                                                  c5
                                                                   
    REAL ,                                        INTENT(IN   ) :: rdx,  &
                                                                   rdy,  &
@@ -1215,15 +1223,15 @@ SUBROUTINE advect_w_implicit( w, w_old, tendency,            &
        DO i = i_start, i_end
 
 ! SO IMPORTANT to * 1/DZ HERE CAUSE IT CHANGES Wi* SIGN TO BE CORRECT FOR UPWINDING!!!!
-         wiL   = 0.5*(rom(i,k-1,j)+rom(i,k,j)) * rdzu(k) * msfty(i,j) / (c1(k)*mut_new(i,j)+c2(k)) 
-         wiR   = 0.5*(rom(i,k+1,j)+rom(i,k,j)) * rdzu(k) * msfty(i,j) / (c1(k)*mut_new(i,j)+c2(k))
+         wiL   = 0.5*(rom(i,k-1,j)+rom(i,k,j)) * rdzu(k) * msfty(i,j) / (c1(k)*(mut_new(i,j)-mub_p(i,j))+c2(k)+c5(k)*mub_p(i,j))
+         wiR   = 0.5*(rom(i,k+1,j)+rom(i,k,j)) * rdzu(k) * msfty(i,j) / (c1(k)*(mut_new(i,j)-mub_p(i,j))+c2(k)+c5(k)*mub_p(i,j))
 
          at(i,k) = - dt_rk*max(wiL,0.0)
          ct(i,k) =   dt_rk*min(wiR,0.0) 
          btmp(i) =   dt_rk*(max(wiR,0.0) - min(wiL,0.0)) 
          bt(i,k) =   1.0 + btmp(i)
          rt(i,k) = dt_rk*tendency(i,k,j) * msfty(i,j)  &
-                 - (c1(k)*mut_old(i,j)+c2(k))*(at(i,k)*w_old(i,k-1,j) + btmp(i)*w_old(i,k,j) + ct(i,k)*w_old(i,k+1,j))
+                 - (c1(k)*(mut_old(i,j)-mub_p(i,j))+c2(k)+c5(k)*mub_p(i,j))*(at(i,k)*w_old(i,k-1,j) + btmp(i)*w_old(i,k,j) + ct(i,k)*w_old(i,k+1,j))
        
 ! BC at lower boundary needed because (W(i,kts,j)  .ne. 0) and value need for RHS of tridiagonal at kts+1
 ! Since we already included w_old, just need to compute dw increment from UTEND, VTEND at kts 
@@ -1240,16 +1248,16 @@ SUBROUTINE advect_w_implicit( w, w_old, tendency,            &
                           +(ht(i,j  )-ht(i-1,j))                         &
           *(cf1*utend(i  ,1,j)+cf2*utend(i  ,2,j)+cf3*utend(i  ,3,j))  )
 
-          rt(i,k) = rt(i,k) - (c1(k)*mut(i,j)+c2(k))*at(i,k)*dt_rk*dw       
+          rt(i,k) = rt(i,k) - (c1(k)*(mut(i,j)-mub_p(i,j))+c2(k)+c5(k)*mub_p(i,j))*at(i,k)*dt_rk*dw
         ENDIF
 
 ! W-increment at upper boundary is computed from phi
        
         IF( k == ktf ) THEN    ! upper boundary condition
           dw = msfty(i,j)*(  (ph_new(i,k+1,j)-ph_old(i,k+1,j))/dt_rk     &
-                            - ph_tend(i,k+1,j)/(c1(k)*mut(i,j)+c2(k))/g) 
+                            - ph_tend(i,k+1,j)/(c1(k)*(mut(i,j)-mub_p(i,j))+c2(k)+c5(k)*mub_p(i,j))/g)
 
-          rt(i,k)   = rt(i,k) - (c1(k)*mut(i,j)+c2(k))*ct(i,k) * (dw - w_old(i,k+1,j))
+          rt(i,k)   = rt(i,k) - (c1(k)*(mut(i,j)-mub_p(i,j))+c2(k)+c5(k)*mub_p(i,j))*ct(i,k) * (dw - w_old(i,k+1,j))
         ENDIF
 
        ENDDO

@@ -138,8 +138,12 @@ CONTAINS
 #if ( WRF_DFI_RADAR == 1 )
     INTEGER  i_start,i_end,j_start,j_end,i,j,k
 #endif
+    REAL, DIMENSION( ims:ime, jms:jme ) :: mub_p0, muu_p0, muv_p0   !SHP_shvc SHVC (hybrid_opt=4) not supported: zero mub_p (with c5=c1, c6=c3) gives the hybrid coordinate
 
    rk_step = 1
+   mub_p0 = 0.0   !SHP_shvc
+   muu_p0 = 0.0   !SHP_shvc
+   muv_p0 = 0.0   !SHP_shvc
 
       IF ((grid%skebs_on==1).and.(grid%id .EQ. 1 )) then
           ! update and backtransform T
@@ -800,7 +804,7 @@ BENCH_END(tl_hor_diff_tim)
                    model_config_rec%nobs_err_flds,                      &
                    grid%fdob%nstat, grid%fdob%varobs, grid%fdob%errf,   &
                    grid%dx, grid%KPBL,grid%HT,                          &
-                   grid%mut, grid%muu, grid%muv, grid%c1h, grid%c2h,    &
+                   grid%mut, grid%muu, grid%muv, mub_p0, muu_p0, muv_p0, grid%c1h, grid%c2h, grid%c1h, &
                    grid%msftx, grid%msfty, grid%msfux, grid%msfuy, grid%msfvx, grid%msfvy, &
                    p_phy, t_tendf, t0,                                  &
                    grid%u_2, grid%v_2, grid%t_2,                        &

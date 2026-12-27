@@ -3297,7 +3297,7 @@ call wrf_message(mess)
                qvf2 = 1./(1.+qtot)
                qvf1 = qtot*qvf2
 
-               grid%p(i,kk,j) = - 0.5*((grid%c1f(k)*grid%Mu_2(i,j))+qvf1*(grid%c1f(k)*grid%Mub(i,j)+grid%c2f(k)))/grid%rdnw(kk)/qvf2
+               grid%p(i,kk,j) = - 0.5*((grid%c1f(k)*grid%Mu_2(i,j))+qvf1*(grid%c1f(k)*grid%Mub_b(i,j)+grid%c2f(k)+grid%c5f(k)*grid%mub_p(i,j)))/grid%rdnw(kk)/qvf2
                if ( grid%use_theta_m .EQ. 1 ) then
                   qvf = 1.
                else
@@ -3320,7 +3320,7 @@ call wrf_message(mess)
                qvf2 = 1./(1.+qtot)
                qvf1 = qtot*qvf2
                grid%p(i,kk,j) = grid%p(i,kk+1,j) - ((grid%c1f(k)*grid%Mu_2(i,j)) +       &
-                               qvf1*(grid%c1f(k)*grid%Mub(i,j)+grid%c2f(k)))/qvf2/grid%rdn(kk+1)
+                               qvf1*(grid%c1f(k)*grid%Mub_b(i,j)+grid%c2f(k)+grid%c5f(k)*grid%mub_p(i,j)))/qvf2/grid%rdn(kk+1)
                if ( grid%use_theta_m .EQ. 1 ) then
                   qvf = 1.
                else
@@ -3339,7 +3339,7 @@ call wrf_message(mess)
                   DO kk  = 2,kte
                      k = kk - 1
                      grid%ph_2(i,kk,j) = grid%ph_2(i,kk-1,j) - &
-                                   grid%dnw(kk-1) * ( ((grid%c1h(k)*grid%mub(i,j)+grid%c2h(k))+(grid%c1h(k)*grid%mu_2(i,j)))*grid%al(i,kk-1,j) &
+                                   grid%dnw(kk-1) * ( ((grid%c1h(k)*grid%mub_b(i,j)+grid%c2h(k)+grid%c5h(k)*grid%mub_p(i,j))+(grid%c1h(k)*grid%mu_2(i,j)))*grid%al(i,kk-1,j) &
                                  + (grid%c1h(k)*grid%mu_2(i,j))*grid%alb(i,kk-1,j) )
                      grid%ph0(i,kk,j) = grid%ph_2(i,kk,j) + grid%phb(i,kk,j)
                   END DO
@@ -3352,9 +3352,9 @@ call wrf_message(mess)
 
                   grid%ph_2(i,1,j) = grid%phb(i,1,j)
                   DO k = 2,kte
-                     pfu = grid%c3f(k  )*(grid%MUB(i,j)+grid%MU_2(i,j)) + grid%c4f(k  ) + grid%p_top
-                     pfd = grid%c3f(k-1)*(grid%MUB(i,j)+grid%MU_2(i,j)) + grid%c4f(k-1) + grid%p_top
-                     phm = grid%c3h(k-1)*(grid%MUB(i,j)+grid%MU_2(i,j)) + grid%c4h(k-1) + grid%p_top
+                     pfu = grid%c3f(k  )*(grid%MUB_b(i,j)+grid%MU_2(i,j)) + grid%c4f(k  ) + grid%c6f(k  )*grid%MUB_p(i,j) + grid%p_top
+                     pfd = grid%c3f(k-1)*(grid%MUB_b(i,j)+grid%MU_2(i,j)) + grid%c4f(k-1) + grid%c6f(k-1)*grid%MUB_p(i,j) + grid%p_top
+                     phm = grid%c3h(k-1)*(grid%MUB_b(i,j)+grid%MU_2(i,j)) + grid%c4h(k-1) + grid%c6h(k-1)*grid%MUB_p(i,j) + grid%p_top
                      grid%ph_2(i,k,j) = grid%ph_2(i,k-1,j) + grid%alt(i,k-1,j)*phm*LOG(pfd/pfu)
                   END DO
 

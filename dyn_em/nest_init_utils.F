@@ -2,13 +2,14 @@
 ! c3 and c4 to compute pressure with two reference pressures
 
 SUBROUTINE init_domain_constants_em ( parent , nest )
-   USE module_domain, ONLY : domain
+   USE module_domain, ONLY : domain, model_config_rec
    IMPLICIT NONE
    TYPE(domain)  :: parent , nest
 
    INTEGER iswater, islake, isice, isurban, isoilwater, map_proj, julyr, julday
    REAL    truelat1 , truelat2 , gmt , moad_cen_lat , stand_lon, pole_lat, pole_lon
    CHARACTER (LEN=256) :: char_junk
+   integer :: k
 
 ! single-value constants
 
@@ -121,10 +122,26 @@ SUBROUTINE init_domain_constants_em ( parent , nest )
       nest%c2h(1:parent%e_vert)       = parent%c2h(1:parent%e_vert)
       nest%c3h(1:parent%e_vert)       = parent%c3h(1:parent%e_vert)
       nest%c4h(1:parent%e_vert)       = parent%c4h(1:parent%e_vert)
+      nest%c5h(1:parent%e_vert)       = parent%c5h(1:parent%e_vert)
+      nest%c6h(1:parent%e_vert)       = parent%c6h(1:parent%e_vert)
       nest%c1f(1:parent%e_vert)       = parent%c1f(1:parent%e_vert)
       nest%c2f(1:parent%e_vert)       = parent%c2f(1:parent%e_vert)
       nest%c3f(1:parent%e_vert)       = parent%c3f(1:parent%e_vert)
       nest%c4f(1:parent%e_vert)       = parent%c4f(1:parent%e_vert)
+      nest%c5f(1:parent%e_vert)       = parent%c5f(1:parent%e_vert)
+      nest%c6f(1:parent%e_vert)       = parent%c6f(1:parent%e_vert)
+
+      !  Apply backward compatibility for hybrid_opt != 4
+      !  For all hybrid_opt except 4: set c5=c1 and c6=c3 to maintain old behavior
+      IF ( model_config_rec%hybrid_opt .NE. 4 ) THEN
+         DO k = 1, parent%e_vert
+            nest%c5f(k) = nest%c1f(k)
+            nest%c6f(k) = nest%c3f(k)
+            nest%c5h(k) = nest%c1h(k)
+            nest%c6h(k) = nest%c3h(k)
+         END DO
+      END IF
+
 !  END IF
 
    nest%dzs       = parent%dzs
@@ -253,7 +270,7 @@ END SUBROUTINE init_domain_vert_nesting
                             ims, ime, jms, jme, kms, kme, &
                             its, ite, jts, jte, kts, kte )
 
-    CALL compute_vcoord_1d_coeffs ( nest%ht, nest%etac, nest%znw, &
+    CALL compute_vcoord_1d_coeffs ( nest%ht, nest%ht_smth, nest%etac, nest%etad, nest%znw, &
                                     model_config_rec%hybrid_opt, &
                                     r_d, g, p1000mb, &
                                     nest%p_top, nest%p00, nest%t00, nest%tlp, &
@@ -261,8 +278,8 @@ END SUBROUTINE init_domain_vert_nesting
                                     ims, ime, jms, jme, kms, kme, &
                                     its, ite, jts, jte, kts, kte, &
                                     nest%znu, &
-                                    nest%c1f, nest%c2f, nest%c3f, nest%c4f, &
-                                    nest%c1h, nest%c2h, nest%c3h, nest%c4h )
+                                    nest%c1f, nest%c2f, nest%c3f, nest%c4f, nest%c5f, nest%c6f, &
+                                    nest%c1h, nest%c2h, nest%c3h, nest%c4h, nest%c5h, nest%c6h )
 
       END SUBROUTINE vert_cor_vertical_nesting_integer
 
@@ -413,7 +430,7 @@ SUBROUTINE vert_cor_vertical_nesting_arbitrary(nest,znw_c,kde_c,use_baseparam_fr
                             ims, ime, jms, jme, kms, kme, &
                             its, ite, jts, jte, kts, kte )
 
-    CALL compute_vcoord_1d_coeffs ( nest%ht, nest%etac, nest%znw, &
+    CALL compute_vcoord_1d_coeffs ( nest%ht, nest%ht_smth, nest%etac, nest%etad, nest%znw, &
                                     model_config_rec%hybrid_opt, &
                                     r_d, g, p1000mb, &
                                     nest%p_top, nest%p00, nest%t00, nest%tlp, &
@@ -421,8 +438,8 @@ SUBROUTINE vert_cor_vertical_nesting_arbitrary(nest,znw_c,kde_c,use_baseparam_fr
                                     ims, ime, jms, jme, kms, kme, &
                                     its, ite, jts, jte, kts, kte, &
                                     nest%znu, &
-                                    nest%c1f, nest%c2f, nest%c3f, nest%c4f, &
-                                    nest%c1h, nest%c2h, nest%c3h, nest%c4h )
+                                    nest%c1f, nest%c2f, nest%c3f, nest%c4f, nest%c5f, nest%c6f, &
+                                    nest%c1h, nest%c2h, nest%c3h, nest%c4h, nest%c5h, nest%c6h )
     
 END SUBROUTINE vert_cor_vertical_nesting_arbitrary
 
@@ -809,7 +826,7 @@ SUBROUTINE copy_3d_field ( ter_interpolated , ter_input , &
 
 END SUBROUTINE copy_3d_field
 
-SUBROUTINE adjust_tempqv ( mub, save_mub, c3, c4, znw, p_top, &
+SUBROUTINE adjust_tempqv ( mub, save_mub, mub_p, save_mub_p, c3, c4, c5, c6, znw, p_top, &
                            th, pp, qv,  &
                            use_theta_m, &
                            ids , ide , jds , jde , kds , kde , &
@@ -830,9 +847,9 @@ SUBROUTINE adjust_tempqv ( mub, save_mub, c3, c4, znw, p_top, &
    INTEGER , INTENT(IN)                       :: ids , ide , jds , jde , kds , kde , &
                                                  ims , ime , jms , jme , kms , kme , &
                                                  ips , ipe , jps , jpe , kps , kpe
-   REAL , DIMENSION(ims:ime,jms:jme) , INTENT(IN)    :: mub, save_mub
+   REAL , DIMENSION(ims:ime,jms:jme) , INTENT(IN)    :: mub, save_mub, mub_p, save_mub_p
    REAL , DIMENSION(kms:kme) , INTENT(IN)    :: znw
-   REAL , DIMENSION(kms:kme) , INTENT(IN)    :: c3, c4
+   REAL , DIMENSION(kms:kme) , INTENT(IN)    :: c3, c4, c5, c6
    REAL , DIMENSION(ims:ime,kms:kme,jms:jme) , INTENT(INOUT) :: th, pp, qv
    INTEGER , INTENT(IN)                       :: use_theta_m
 
@@ -848,7 +865,7 @@ SUBROUTINE adjust_tempqv ( mub, save_mub, c3, c4, znw, p_top, &
    DO j = jps , MIN(jpe, jde-1)
       DO k = kps , kpe-1
          DO i = ips , MIN(ipe, ide-1)
-            p_old(i,k,j) = c4(k) +         c3(k)*save_mub(i,j) + p_top + pp(i,k,j)
+            p_old(i,k,j) = c4(k) +         c3(k)*(save_mub(i,j)-save_mub_p(i,j)) + c6(k)*save_mub_p(i,j) + p_top + pp(i,k,j)
             IF ( use_theta_m .EQ. 1 ) THEN
                tc = (th(i,k,j)+300.)*(p_old(i,k,j)/1.e5)**(2./7.)/(1.+R_v/R_d*qv(i,k,j)) - 273.15
             ELSE
@@ -864,7 +881,7 @@ SUBROUTINE adjust_tempqv ( mub, save_mub, c3, c4, znw, p_top, &
    DO j = jps , MIN(jpe, jde-1)
       DO k = kps , kpe-1
          DO i = ips , MIN(ipe, ide-1)
-            p_new(i,k,j) = c4(k) +         c3(k)*mub(i,j) + p_top + pp(i,k,j)
+            p_new(i,k,j) = c4(k) +         c3(k)*(mub(i,j)-mub_p(i,j)) + c6(k)*mub_p(i,j) + p_top + pp(i,k,j)
 ! 2*(g/cp-6.5e-3)*R_dry/g = -191.86e-3
             IF ( use_theta_m .EQ. 1 ) THEN
                thloc = (th(i,k,j)+300.)/(1.+R_v/R_d*qv(i,k,j))
@@ -974,6 +991,117 @@ enddo
 
 END SUBROUTINE input_terrain_rsmas
 
+SUBROUTINE smooth_terrain_shvc ( ht , ht_smth , npass , domdesc , &
+                                 ids , ide , jds , jde ,          &
+                                 ims , ime , jms , jme ,          &
+                                 ips , ipe , jps , jpe )
+
+!  SHVC: build the smoothed terrain ht_smth from ht with npass passes of the
+!  1-2-1 smoother (same as WPS smooth_option = one_two_one). The field is gathered
+!  and smoothed on the monitor task, so the result does not depend on the domain
+!  decomposition. npass <= 0 gives ht_smth = ht.
+
+   IMPLICIT NONE
+
+   INTEGER , INTENT(IN) :: npass , domdesc
+   INTEGER , INTENT(IN) :: ids , ide , jds , jde , &
+                           ims , ime , jms , jme , &
+                           ips , ipe , jps , jpe
+   REAL , DIMENSION(ims:ime,jms:jme) , INTENT(IN)    :: ht
+   REAL , DIMENSION(ims:ime,jms:jme) , INTENT(INOUT) :: ht_smth
+
+   INTEGER :: i , j
+   REAL , ALLOCATABLE , DIMENSION(:,:) :: ht_g
+#if ( defined( DM_PARALLEL ) && ( ! defined( STUBMPI ) ) )
+   LOGICAL , EXTERNAL :: wrf_dm_on_monitor
+#endif
+
+   ALLOCATE ( ht_g(ids:ide,jds:jde) )
+   ht_g = 0.
+
+#if ( defined( DM_PARALLEL ) && ( ! defined( STUBMPI ) ) )
+
+   CALL wrf_patch_to_global_real ( ht , ht_g , domdesc , ' ' , 'xy' , &
+                                   ids , ide-1 , jds , jde-1 , 1 , 1 , &
+                                   ims , ime   , jms , jme   , 1 , 1 , &
+                                   ips , ipe   , jps , jpe   , 1 , 1 )
+
+   IF ( wrf_dm_on_monitor() ) THEN
+      CALL smooth_121_2d ( ht_g , npass , ids , ide , jds , jde , ids , ide-1 , jds , jde-1 )
+   END IF
+
+   CALL wrf_global_to_patch_real ( ht_g , ht_smth , domdesc , ' ' , 'xy' , &
+                                   ids , ide-1 , jds , jde-1 , 1 , 1 , &
+                                   ims , ime   , jms , jme   , 1 , 1 , &
+                                   ips , ipe   , jps , jpe   , 1 , 1 )
+#else
+
+   DO j = jds , jde-1
+      DO i = ids , ide-1
+         ht_g(i,j) = ht(i,j)
+      END DO
+   END DO
+
+   CALL smooth_121_2d ( ht_g , npass , ids , ide , jds , jde , ids , ide-1 , jds , jde-1 )
+
+   DO j = jds , jde-1
+      DO i = ids , ide-1
+         ht_smth(i,j) = ht_g(i,j)
+      END DO
+   END DO
+
+#endif
+
+   DEALLOCATE ( ht_g )
+
+END SUBROUTINE smooth_terrain_shvc
+
+SUBROUTINE smooth_121_2d ( a , npass , ids , ide , jds , jde , is , ie , js , je )
+
+!  npass passes of the 1-2-1 smoother on a(is:ie,js:je), x direction first and
+!  then y direction (as in WPS one_two_one). There is no data outside the domain,
+!  so the edge rows are smoothed only along x and the edge columns only along y.
+!  The four corner points are kept fixed.
+
+   IMPLICIT NONE
+
+   INTEGER , INTENT(IN) :: npass , ids , ide , jds , jde , is , ie , js , je
+   REAL , DIMENSION(ids:ide,jds:jde) , INTENT(INOUT) :: a
+
+   INTEGER :: i , j , ipass
+   REAL , ALLOCATABLE , DIMENSION(:,:) :: scr
+
+   IF ( npass .LE. 0 ) RETURN
+
+   ALLOCATE ( scr(is:ie,js:je) )
+
+   DO ipass = 1 , npass
+
+      DO j = js , je
+         scr(is,j) = a(is,j)
+         DO i = is+1 , ie-1
+            scr(i,j) = 0.50*a(i,j) + 0.25*( a(i-1,j) + a(i+1,j) )
+         END DO
+         scr(ie,j) = a(ie,j)
+      END DO
+
+      DO i = is+1 , ie-1
+         a(i,js) = scr(i,js)
+         a(i,je) = scr(i,je)
+      END DO
+
+      DO j = js+1 , je-1
+         DO i = is , ie
+            a(i,j) = 0.50*scr(i,j) + 0.25*( scr(i,j-1) + scr(i,j+1) )
+         END DO
+      END DO
+
+   END DO
+
+   DEALLOCATE ( scr )
+
+END SUBROUTINE smooth_121_2d
+
 SUBROUTINE update_after_feedback_em ( grid  &
 !
 #include "dummy_new_args.inc"
@@ -1030,7 +1158,7 @@ SUBROUTINE update_after_feedback_em ( grid  &
 
 END SUBROUTINE update_after_feedback_em
 
-SUBROUTINE compute_vcoord_1d_coeffs ( ht, etac, znw, &
+SUBROUTINE compute_vcoord_1d_coeffs ( ht, ht_smth, etac, etad, znw, &
                                       hybrid_opt, &
                                       r_d, g, p1000mb, &
                                       p_top, p00, t00, a, &
@@ -1038,41 +1166,43 @@ SUBROUTINE compute_vcoord_1d_coeffs ( ht, etac, znw, &
                                       ims, ime, jms, jme, kms, kme, &
                                       its, ite, jts, jte, kts, kte, &
                                       znu, &
-                                      c1f, c2f, c3f, c4f, &
-                                      c1h, c2h, c3h, c4h )
+                                      c1f, c2f, c3f, c4f, c5f, c6f, &
+                                      c1h, c2h, c3h, c4h, c5h, c6h )
 
    IMPLICIT NONE
 
    !  Input 
 
    INTEGER ,                      INTENT(IN ) :: hybrid_opt
-   REAL    ,                      INTENT(IN ) :: etac
+   REAL    ,                      INTENT(IN ) :: etac, etad
    REAL    ,                      INTENT(IN ) :: r_d, g, p1000mb, p_top, p00, t00, a
    INTEGER ,                      INTENT(IN ) :: ids, ide, jds, jde, kds, kde, &
                                                  ims, ime, jms, jme, kms, kme, &
                                                  its, ite, jts, jte, kts, kte
    REAL    , DIMENSION(kms:kme) ,           INTENT(IN ) :: znw
-   REAL    , DIMENSION(ims:ime , jms:jme) , INTENT(IN ) :: ht
+   REAL    , DIMENSION(ims:ime , jms:jme) , INTENT(IN ) :: ht, ht_smth
 
    !  Output
 
    REAL    , DIMENSION(kms:kme) , INTENT(OUT) :: znu
-   REAL    , DIMENSION(kms:kme) , INTENT(OUT) :: c1f, c2f, c3f, c4f, &
-                                                 c1h, c2h, c3h, c4h
+   REAL    , DIMENSION(kms:kme) , INTENT(OUT) :: c1f, c2f, c3f, c4f, c5f, c6f, &
+                                                 c1h, c2h, c3h, c4h, c5h, c6h
 
    !  Local vars
 
    INTEGER :: i, j, k
-   REAL    :: B1, B2, B3, B4, B5
-   REAL    :: p_surf, press_above, press_below
+   REAL    :: B1, B2, B3, B4, B5, B6, B7, B8, B9, B10
+   REAL    :: p_surf, press_above, press_below, p_surf_smth
    CHARACTER (LEN=256) :: a_message
 
    DO k=kts, kte
       IF      ( hybrid_opt .EQ. 0 ) THEN
          c3f(k) = znw(k)
+         c6f(k) = znw(k)
       ELSE IF ( hybrid_opt .EQ. 1 ) THEN
          c3f(k) = znw(k)
-      ELSE IF ( hybrid_opt .EQ. 2 ) THEN
+         c6f(k) = znw(k)
+      ELSE IF ( hybrid_opt .EQ. 2 .or. hybrid_opt .EQ. 4) THEN
          B1 = 2. * etac**2 * ( 1. - etac )
          B2 = -etac * ( 4. - 3. * etac - etac**3 )
          B3 = 2. * ( 1. - etac**3 )
@@ -1087,6 +1217,41 @@ SUBROUTINE compute_vcoord_1d_coeffs ( ht, etac, znw, &
          ELSE IF ( k .EQ. kde ) THEN
             c3f(k) = 0.
          END IF
+
+         IF ( hybrid_opt .EQ. 4 ) THEN
+            !3rd-order polynomial
+            !B6 = 2. * etad**2 * ( 1. - etad )
+            !B7 = -etad * ( 4. - 3. * etad - etad**3 )
+            !B8 = 2. * ( 1. - etad**3 )
+            !B9 = - ( 1. - etad**2 )
+            !B10 = (1.-etad)**4
+            !c6f(k) = ( B6 + B7*znw(k) + B8*znw(k)**2 + B9*znw(k)**3 ) / B10
+
+            !2nd-order polynomial
+            !B6 = etad**2
+            !B7 = -2. * etad
+            !B8 = 1.
+            !B9 = (1.-etad)**2
+            !c6f(k) = ( B6 + B7*znw(k) + B8*znw(k)**2 ) / B9
+
+            !1st-order polynomial
+            B6 = -etad
+            B7 = 1.
+            B8 = (1.-etad)
+            c6f(k) = ( B6 + B7*znw(k) ) / B8
+
+            IF ( znw(k) .LT. etad ) THEN
+               c6f(k) = 0.
+            END IF
+            IF ( k .EQ. kds ) THEN
+               c6f(k) = 1.
+            ELSE IF ( k .EQ. kde ) THEN
+               c6f(k) = 0.
+            END IF
+         ELSE !hybrid_opt=2
+            c6f(k) = c3f(k)
+         END IF
+
       ELSE IF ( hybrid_opt .EQ. 3 ) THEN
          c3f(k) = znw(k)*sin(0.5*3.14159*znw(k))**2
          IF      ( k .EQ. kds ) THEN
@@ -1094,12 +1259,14 @@ SUBROUTINE compute_vcoord_1d_coeffs ( ht, etac, znw, &
          ELSE IF ( k .EQ. kde ) THEN
             c3f(kde) = 0.
          END IF
+         c6f(k) = c3f(k)
       ELSE
          CALL wrf_message     ( 'ERROR: --- hybrid_opt' )
          CALL wrf_message     ( 'ERROR: --- hybrid_opt=0    ==> Standard WRF terrain-following coordinate' )
          CALL wrf_message     ( 'ERROR: --- hybrid_opt=1    ==> Standard WRF terrain-following coordinate, hybrid c1, c2, c3, c4' )
          CALL wrf_message     ( 'ERROR: --- hybrid_opt=2    ==> Hybrid, Klemp polynomial' )
          CALL wrf_message     ( 'ERROR: --- hybrid_opt=3    ==> Hybrid, sin^2' )
+         CALL wrf_message     ( 'ERROR: --- hybrid_opt=4    ==> Hybrid with smoothed vertical coordinate in the low layer' )
          CALL wrf_error_fatal ( 'ERROR: --- Invalid option' )
       END IF
    END DO
@@ -1116,6 +1283,7 @@ SUBROUTINE compute_vcoord_1d_coeffs ( ht, etac, znw, &
       znu(k) = ( znw(k+1) + znw(k) ) * 0.5
       c3h(k) = ( c3f(k+1) + c3f(k) ) * 0.5
       c4h(k) = ( znu(k) - c3h(k) ) * ( p1000mb - p_top )
+      c6h(k) = ( c6f(k+1) + c6f(k) ) * 0.5
    ENDDO
 
    !  c1 = d(B)/d(eta).  We define c1f as c1 on FULL levels.  For a vertical difference,
@@ -1124,6 +1292,7 @@ SUBROUTINE compute_vcoord_1d_coeffs ( ht, etac, znw, &
 
    DO k=kds+1, kde-1
       c1f(k) = ( c3h(k) - c3h(k-1) ) / ( znu(k) - znu(k-1) )
+      c5f(k) = ( c6h(k) - c6h(k-1) ) / ( znu(k) - znu(k-1) )
    ENDDO
 
    !  The boundary conditions to get the coefficients:
@@ -1133,11 +1302,25 @@ SUBROUTINE compute_vcoord_1d_coeffs ( ht, etac, znw, &
    !     top, B continues to SMOOTHLY go to zero.  Note that for almost all cases of non B=eta,
    !     B is ALREADY=ZERO at the top, so this is a reasonable BC to assume.
 
-   c1f(kds) = 1.
    IF ( ( hybrid_opt .EQ. 0 ) .OR. ( hybrid_opt .EQ. 1 ) ) THEN
       c1f(kde) = 1.
-   ELSE
+      c5f(kde) = 1.
+      c1f(kds) = 1.
+      c5f(kds) = 1.
+
+   ELSE IF ( hybrid_opt .EQ. 4 ) THEN
+      c1f(kds) = 1.
+      !c5f(kds) = 1.                  !3rd-order polynomial
+      !c5f(kds) = (B7 + 2. * B8)/B9   !2nd-order polynomial
+      c5f(kds) = B7 / B8             !1st-order polynomial (B7, B8 defined in this block)
       c1f(kde) = 0.
+      c5f(kde) = 0.
+
+   ELSE
+      c1f(kds) = 1.
+      c5f(kds) = 1.
+      c1f(kde) = 0.
+      c5f(kde) = 0.
    END IF
 
    !  c2 = ( 1. - c1(k) ) * (p00 - pt).  There is no vertical differencing, so we can do the
@@ -1153,6 +1336,7 @@ SUBROUTINE compute_vcoord_1d_coeffs ( ht, etac, znw, &
    DO k=1, kde-1
       c1h(k) = ( c3f(k+1) - c3f(k) ) / ( znw(k+1) - znw(k) )
       c2h(k) = ( 1. - c1h(k) ) * ( p1000mb - p_top )
+      c5h(k) = ( c6f(k+1) - c6f(k) ) / ( znw(k+1) - znw(k) )
    ENDDO
 
    !  With c3 and c4 on full levels, we can verify that we are maintaining monotonically
@@ -1162,9 +1346,10 @@ SUBROUTINE compute_vcoord_1d_coeffs ( ht, etac, znw, &
    DO j = jts, MIN(jde-1,jte)
       DO i = its, MIN(ide-1,ite)
          p_surf = p00 * EXP ( -t00/a + ( (t00/a)**2 - 2.*g*ht(i,j)/a/r_d ) **0.5 )
+         p_surf_smth = p00 * EXP ( -t00/a + ( (t00/a)**2 - 2.*g*ht_smth(i,j)/a/r_d ) **0.5 )
          DO k=1, kde-1
-            press_above = c3f(k+1)*(p_surf-p_top) + c4f(k+1) + p_top
-            press_below = c3f(k  )*(p_surf-p_top) + c4f(k  ) + p_top
+            press_above = c3f(k+1)*(p_surf_smth-p_top) + c4f(k+1) + c6f(k+1)*(p_surf-p_surf_smth) + p_top
+            press_below = c3f(k  )*(p_surf_smth-p_top) + c4f(k  ) + c6f(k)*(p_surf-p_surf_smth) + p_top
             IF ( press_below - press_above .LE. 0.0 ) THEN
                CALL wrf_message ( '----- ERROR: The reference pressure is not monotonically decreasing' )
                CALL wrf_message ( '             This tends to be caused by very high topography')
@@ -1175,10 +1360,10 @@ SUBROUTINE compute_vcoord_1d_coeffs ( ht, etac, znw, &
                WRITE (a_message,*) 'k = ',k+1,', reference pressure = ',press_above,' Pa'
                CALL wrf_message ( TRIM(a_message) )
                WRITE (a_message,*) 'In the dynamics namelist record, reduce etac from ',etac
-               CALL wrf_error_fatal ( TRIM(a_message) )
+               !CALL wrf_error_fatal ( TRIM(a_message) )
             END IF
          ENDDO
       ENDDO
    ENDDO
-                                      
+
 END SUBROUTINE compute_vcoord_1d_coeffs

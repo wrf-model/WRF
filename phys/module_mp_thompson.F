@@ -2001,9 +2001,10 @@
          twet(k) = temp(k)
       enddo
 
-      if (k_melting .gt. 0) then
+!..Wet-bulb temperature, only needed by the snow / graupel process terms.
+      if (k_melting .gt. 0 .and. .not. no_micro) then
          do k = kts, k_melting
-            if (satw(k) .lt. 0.999) then
+            if (satw(k) .lt. 0.999 .and. (L_qs(k) .or. L_qg(k))) then
                dew_t = MIN(temp(k)-0.001, t_dew(pres(k), qv(k))) 
                Tlcl = t_lcl(temp(k), dew_t)
                The = theta_e(pres(k), temp(k), qv(k), Tlcl)

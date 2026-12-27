@@ -322,9 +322,9 @@ state    real  dlk             ikj     dyn_em        1         -      -      "DL
 state    real  l_diss          ikj     dyn_em        1         -      -      "L_DISS"         "DISSIPATION LENGTH SCALE"   "m"
 state    real  elmin           ikj     dyn_em        1         -      -      "ELMIN"           "FREE ATMOS LENGTH SCALE (FROM BOULAC SCHEME)"  "m"
 state    real  xkmv_meso       ikj     dyn_em        1         -      -      "XKMV_MESO"       "XKMV AT MESOSCALE LIMIT"    "m2 s-1"
-# Additions 3DTKE variables for MYNN-EDMF (km_opt=6)
-state    real  def_2           ikj     dyn_em        1         -      -      "def_2"           "squared horizontal deformation"     "s-2"
-state    real  def_3           ikj     dyn_em        1         -      -      "def_3"           "3D TKE transport source"            "m2 s-3"
+# Additional 3DTKE variables for MYNN-EDMF (km_opt=6)
+state    real  def_2           ikj     dyn_em        1         -      r      "def_2"           "squared horizontal deformation"     "s-2"
+state    real  def_3           ikj     dyn_em        1         -      r      "def_3"           "3D TKE transport source"            "m2 s-3"
 state    real  dku3d_h         ikj     dyn_em        1         -      -      "dku3d_h"         "horizontal K for momentum"          "m2 s-1"
 state    real  dku3d_e         ikj     dyn_em        1         -      -      "dku3d_e"         "horizontal K for scalars"           "m2 s-1"
 

@@ -234,7 +234,6 @@ SUBROUTINE rk_tendency ( config_flags, rk_step,                           &
                                         INTENT(IN   ) :: ru,      &
                                                          rv,      &
                                                          rw,      &
-                                                         ww,      &
                                                          u,       &
                                                          v,       &
                                                          w,       &
@@ -341,7 +340,10 @@ SUBROUTINE rk_tendency ( config_flags, rk_step,                           &
    REAL    :: dt_step
 
 ! IEVA declarations
-   REAL , DIMENSION( ims:ime, kms:kme, jms:jme ) :: wwE, wwI  
+   REAL, DIMENSION( ims:ime, kms:kme, jms:jme ), INTENT(IN), TARGET :: ww
+   REAL, DIMENSION( ims:ime, kms:kme, jms:jme ), TARGET :: wwE
+   REAL, DIMENSION( ims:ime, kms:kme, jms:jme ) :: wwI
+   REAL, DIMENSION(:,:,:), POINTER, CONTIGUOUS :: wwX   ! ww, or wwE after WW_SPLIT
    REAL , DIMENSION( ims:ime , jms:jme )         :: mut_old, mut_new                                                              
    REAL , DIMENSION( ims:ime , jms:jme )         :: muu_old, muu_new                                                              
    REAL , DIMENSION( ims:ime , jms:jme )         :: muv_old, muv_new                                                              
@@ -392,40 +394,44 @@ SUBROUTINE rk_tendency ( config_flags, rk_step,                           &
                     ims, ime, jms, jme, kms, kme, &
                     its, ite, jts, jte, kts, kte )
 
-   CALL zero_tend ( u_save,                       &
-                    ids, ide, jds, jde, kds, kde, &
-                    ims, ime, jms, jme, kms, kme, &
-                    its, ite, jts, jte, kts, kte )
-
-   CALL zero_tend ( v_save,                       &
-                    ids, ide, jds, jde, kds, kde, &
-                    ims, ime, jms, jme, kms, kme, &
-                    its, ite, jts, jte, kts, kte )
-
-   CALL zero_tend ( w_save,                       &
-                    ids, ide, jds, jde, kds, kde, &
-                    ims, ime, jms, jme, kms, kme, &
-                    its, ite, jts, jte, kts, kte )
-
-   CALL zero_tend ( ph_save,                       &
-                    ids, ide, jds, jde, kds, kde, &
-                    ims, ime, jms, jme, kms, kme, &
-                    its, ite, jts, jte, kts, kte )
-
-   CALL zero_tend ( t_save,                       &
-                    ids, ide, jds, jde, kds, kde, &
-                    ims, ime, jms, jme, kms, kme, &
-                    its, ite, jts, jte, kts, kte )
-
    CALL zero_tend2d( mu_tend,                  &
                     ids, ide, jds, jde, 1, 1, &
                     ims, ime, jms, jme, 1, 1, &
                     its, ite, jts, jte, 1, 1 )
 
-   CALL zero_tend2d( mu_save,                  &
-                    ids, ide, jds, jde, 1, 1, &
-                    ims, ime, jms, jme, 1, 1, &
-                    its, ite, jts, jte, 1, 1 )
+   IF ( rk_step == 1 ) THEN   ! *_save are only needed in RK step 1 (relax_bdy_dry / rk_addtend_dry);
+                              ! in RK steps 2, 3 small_step_prep overwrites them before any use
+     CALL zero_tend ( u_save,                       &
+                      ids, ide, jds, jde, kds, kde, &
+                      ims, ime, jms, jme, kms, kme, &
+                      its, ite, jts, jte, kts, kte )
+  
+     CALL zero_tend ( v_save,                       &
+                      ids, ide, jds, jde, kds, kde, &
+                      ims, ime, jms, jme, kms, kme, &
+                      its, ite, jts, jte, kts, kte )
+  
+     CALL zero_tend ( w_save,                       &
+                      ids, ide, jds, jde, kds, kde, &
+                      ims, ime, jms, jme, kms, kme, &
+                      its, ite, jts, jte, kts, kte )
+  
+     CALL zero_tend ( ph_save,                       &
+                      ids, ide, jds, jde, kds, kde, &
+                      ims, ime, jms, jme, kms, kme, &
+                      its, ite, jts, jte, kts, kte )
+  
+     CALL zero_tend ( t_save,                       &
+                      ids, ide, jds, jde, kds, kde, &
+                      ims, ime, jms, jme, kms, kme, &
+                      its, ite, jts, jte, kts, kte )
+  
+  
+     CALL zero_tend2d( mu_save,                  &
+                      ids, ide, jds, jde, 1, 1, &
+                      ims, ime, jms, jme, 1, 1, &
+                      its, ite, jts, jte, 1, 1 )
+   END IF
 
    CALL nl_get_time_step ( 1, time_step )
 
@@ -435,20 +441,26 @@ SUBROUTINE rk_tendency ( config_flags, rk_step,                           &
                         
 ! Code for splitting vertical velocity into ex/im parts
 
-   CALL WW_SPLIT(wwE, wwI,                         &
-                 u,  v,  ww,                       &
-                 mut, rdnw, msfty,                 &
-                 c1f, c2f,                         &
-                 rdx, rdy, msfux, msfuy,           &
-                 msfvx, msfvy, dt,                 &
-                 config_flags, rk_step,            &
-                 ids, ide, jds, jde, kds, kde,     &
-                 ims, ime, jms, jme, kms, kme,     &
-                 its, ite, jts, jte, kts, kte )              
+   ieva = CHK_IEVA( config_flags, rk_step )
+! With IEVA off WW_SPLIT only copies wwE = ww and zeroes wwI: use ww directly
+   IF( ieva ) THEN
+     CALL WW_SPLIT(wwE, wwI,                         &
+                   u,  v,  ww,                       &
+                   mut, rdnw, msfty,                 &
+                   c1f, c2f,                         &
+                   rdx, rdy, msfux, msfuy,           &
+                   msfvx, msfvy, dt,                 &
+                   config_flags, rk_step,            &
+                   ids, ide, jds, jde, kds, kde,     &
+                   ims, ime, jms, jme, kms, kme,     &
+                   its, ite, jts, jte, kts, kte )              
+     wwX => wwE
+   ELSE
+     wwX => ww
+   ENDIF
 
 ! IEVA ON/OFF
    
-   ieva = CHK_IEVA( config_flags, rk_step ) 
 
    IF( ieva ) THEN
    
@@ -490,7 +502,7 @@ SUBROUTINE rk_tendency ( config_flags, rk_step,                           &
 
    IF( (rk_step == rk_order) .and. ( adv_opt == WENO_MOM ) ) THEN
 
-     CALL advect_weno_u ( u, u , ru_tend, ru, rv, wwE,  &
+     CALL advect_weno_u ( u, u , ru_tend, ru, rv, wwX,  &
                           c1h, c2h,                     &
                           mut, time_step, config_flags, &
                           msfux, msfuy, msfvx, msfvy,   &
@@ -502,7 +514,7 @@ SUBROUTINE rk_tendency ( config_flags, rk_step,                           &
 
    ELSE
 
-     CALL advect_u ( u, u , ru_tend, ru, rv, wwE,  &
+     CALL advect_u ( u, u , ru_tend, ru, rv, wwX,  &
                      c1h, c2h,                     &
                      mut, time_step, config_flags, &
                      msfux, msfuy, msfvx, msfvy,   &
@@ -531,7 +543,7 @@ SUBROUTINE rk_tendency ( config_flags, rk_step,                           &
 
    IF( (rk_step == rk_order) .and. ( adv_opt == WENO_MOM ) ) THEN
 
-      CALL advect_weno_v ( v, v , rv_tend, ru, rv, wwE,  &
+      CALL advect_weno_v ( v, v , rv_tend, ru, rv, wwX,  &
                            c1h, c2h,                     &
                            mut, time_step, config_flags, &
                            msfux, msfuy, msfvx, msfvy,   &
@@ -543,7 +555,7 @@ SUBROUTINE rk_tendency ( config_flags, rk_step,                           &
 
    ELSE
 
-     CALL advect_v ( v, v , rv_tend, ru, rv, wwE,  &
+     CALL advect_v ( v, v , rv_tend, ru, rv, wwX,  &
                      c1h, c2h,                     &
                      mut, time_step, config_flags, &
                      msfux, msfuy, msfvx, msfvy,   &
@@ -574,7 +586,7 @@ SUBROUTINE rk_tendency ( config_flags, rk_step,                           &
 
      IF( (rk_step == rk_order) .and. ( adv_opt == WENO_MOM ) ) THEN
 
-       CALL advect_weno_w ( w, w, rw_tend, ru, rv, wwE,   &
+       CALL advect_weno_w ( w, w, rw_tend, ru, rv, wwX,   &
                             c1h, c2h,                     &
                             mut, time_step, config_flags, &
                             msfux, msfuy, msfvx, msfvy,   &
@@ -586,7 +598,7 @@ SUBROUTINE rk_tendency ( config_flags, rk_step,                           &
 
      ELSE
      
-       CALL advect_w ( w, w, rw_tend, ru, rv, wwE,   &
+       CALL advect_w ( w, w, rw_tend, ru, rv, wwX,   &
                        c1h, c2h,                     &
                        mut, time_step, config_flags, &
                        msfux, msfuy, msfvx, msfvy,   &
@@ -611,7 +623,7 @@ SUBROUTINE rk_tendency ( config_flags, rk_step,                           &
      
 ! also use weno for monotonic scalar option so that the h_ and z_tendency arrays are not needed
 
-     CALL advect_scalar_weno ( t, t, t_tend, ru, rv, wwE,     &
+     CALL advect_scalar_weno ( t, t, t_tend, ru, rv, wwX,     &
                                c1h, c2h, mut, time_step,      &
                                config_flags,                  &
                                msfux, msfuy, msfvx, msfvy,    &
@@ -622,7 +634,7 @@ SUBROUTINE rk_tendency ( config_flags, rk_step,                           &
                                its, ite, jts, jte, kts, kte  )
    ELSE
 
-     CALL advect_scalar ( t, t, t_tend, ru, rv, wwE,    &
+     CALL advect_scalar ( t, t, t_tend, ru, rv, wwX,    &
                           c1h, c2h,                     &
                           mut, time_step, config_flags, &
                           msfux, msfuy, msfvx, msfvy,   &
@@ -665,7 +677,7 @@ SUBROUTINE rk_tendency ( config_flags, rk_step,                           &
 
    END IF
 
-   CALL rhs_ph( ph_tend, u, v, wwE, ph, ph, phb, w, &
+   CALL rhs_ph( ph_tend, u, v, wwX, ph, ph, phb, w, &
                 mut, muu, muv,                     &
                 c1f, c2f,                          &
                 fnm, fnp,                          &
@@ -682,7 +694,7 @@ SUBROUTINE rk_tendency ( config_flags, rk_step,                           &
     IF( ieva ) THEN
       
         CALL advect_ph_implicit ( ph, ph_old, ph_tend, phb,       &
-                                  ru, rv, wwE, wwI, w,            & 
+                                  ru, rv, wwX, wwI, w,            & 
                                   c1f, c2f,                       &
                                   mut, config_flags,              &
                                   msfux, msfuy, msfvx, msfvy,     &
@@ -1145,7 +1157,6 @@ SUBROUTINE rk_scalar_tend ( scs, sce, config_flags,          &
 
    REAL, DIMENSION(ims:ime, kms:kme, jms:jme  ), INTENT(IN   ) ::     ru,     &
                                                                       rv,     &
-                                                                      ww,     &
                                                                       u_old,  &
                                                                       v_old,  &
                                                                       xkmhd,  &
@@ -1196,7 +1207,10 @@ SUBROUTINE rk_scalar_tend ( scs, sce, config_flags,          &
    REAL    :: khdq, kvdq, tendency
 
 ! IEVA variables
-   REAL, DIMENSION( ims:ime, kms:kme, jms:jme ) :: wwE, wwI  
+   REAL, DIMENSION( ims:ime, kms:kme, jms:jme ), INTENT(IN), TARGET :: ww
+   REAL, DIMENSION( ims:ime, kms:kme, jms:jme ), TARGET :: wwE
+   REAL, DIMENSION( ims:ime, kms:kme, jms:jme ) :: wwI
+   REAL, DIMENSION(:,:,:), POINTER, CONTIGUOUS :: wwX   ! ww, or wwE after WW_SPLIT
    REAL, DIMENSION( ims:ime, jms:jme )          :: mut_old  
    LOGICAL                                      :: ieva
 
@@ -1219,16 +1233,22 @@ SUBROUTINE rk_scalar_tend ( scs, sce, config_flags,          &
 
 ! Code for splitting vertical velocity into ex/im parts
 
-   CALL WW_SPLIT(wwE, wwI,                         &
-                 u_old,   v_old,    ww,            &
-                 mut, rdnw, msfty,                 &
-                 c1f, c2f,                         &
-                 rdx, rdy, msfux, msfuy,           &
-                 msfvx, msfvy, dt,                 &
-                 config_flags, rk_step,            &
-                 ids, ide, jds, jde, kds, kde,     &
-                 ims, ime, jms, jme, kms, kme,     &
-                 its, ite, jts, jte, kts, kte )
+! With IEVA off WW_SPLIT only copies wwE = ww and zeroes wwI: use ww directly
+   IF( ieva .or. ( (rk_step == rk_order) .and. (adv_opt == MONOTONIC) ) ) THEN
+     CALL WW_SPLIT(wwE, wwI,                         &
+                   u_old,   v_old,    ww,            &
+                   mut, rdnw, msfty,                 &
+                   c1f, c2f,                         &
+                   rdx, rdy, msfux, msfuy,           &
+                   msfvx, msfvy, dt,                 &
+                   config_flags, rk_step,            &
+                   ids, ide, jds, jde, kds, kde,     &
+                   ims, ime, jms, jme, kms, kme,     &
+                   its, ite, jts, jte, kts, kte )
+     wwX => wwE
+   ELSE
+     wwX => ww
+   ENDIF
                  
                  
    IF( ieva ) THEN
@@ -1250,15 +1270,19 @@ SUBROUTINE rk_scalar_tend ( scs, sce, config_flags,          &
                       ims, ime, jms, jme, kms, kme, &
                       its, ite, jts, jte, kts, kte )
 
-     CALL zero_tend ( h_tendency(ims,kms,jms),      &
-                      ids, ide, jds, jde, kds, kde, &
-                      ims, ime, jms, jme, kms, kme, &
-                      its, ite, jts, jte, kts, kte )
+     IF ( tenddec ) THEN   ! h_/z_tendency are only used for tendency decomposition
+       CALL zero_tend ( h_tendency(ims,kms,jms),      &
+                        ids, ide, jds, jde, kds, kde, &
+                        ims, ime, jms, jme, kms, kme, &
+                        its, ite, jts, jte, kts, kte )
+     END IF
 
-     CALL zero_tend ( z_tendency(ims,kms,jms),      &
-                      ids, ide, jds, jde, kds, kde, &
-                      ims, ime, jms, jme, kms, kme, &
-                      its, ite, jts, jte, kts, kte )
+     IF ( tenddec ) THEN   ! h_/z_tendency are only used for tendency decomposition
+       CALL zero_tend ( z_tendency(ims,kms,jms),      &
+                        ids, ide, jds, jde, kds, kde, &
+                        ims, ime, jms, jme, kms, kme, &
+                        its, ite, jts, jte, kts, kte )
+     END IF
 
      CALL nl_get_time_step ( 1, time_step )
 
@@ -1269,7 +1293,7 @@ SUBROUTINE rk_scalar_tend ( scs, sce, config_flags,          &
                                       advect_tend(ims,kms,jms),           &
                                       h_tendency(ims,kms,jms),            &
                                       z_tendency(ims,kms,jms),            &
-                                      ru, rv, wwE, c1h, c2h,              &
+                                      ru, rv, wwX, c1h, c2h,              &
                                       mut, mub, mu_old,                   &
                                       time_step, config_flags, tenddec,   &
                                       msfux, msfuy, msfvx, msfvy,         &
@@ -1286,7 +1310,7 @@ SUBROUTINE rk_scalar_tend ( scs, sce, config_flags,          &
                                         advect_tend(ims,kms,jms),           &
                                         h_tendency(ims,kms,jms),            &
                                         z_tendency(ims,kms,jms),            &
-                                        ru, rv, wwE, wwI, c1h, c2h,         &
+                                        ru, rv, wwX, wwI, c1h, c2h,         &
                                         mut, mub, mu_old,                   &
                                         config_flags, tenddec,              &
                                         msfux, msfuy, msfvx, msfvy,         &
@@ -1301,7 +1325,7 @@ SUBROUTINE rk_scalar_tend ( scs, sce, config_flags,          &
         CALL advect_scalar_weno ( scalar(ims,kms,jms,im),        &
                                   scalar(ims,kms,jms,im),        &
                                   advect_tend(ims,kms,jms),      &
-                                  ru, rv, wwE, c1h, c2h,         &
+                                  ru, rv, wwX, c1h, c2h,         &
                                   mut, time_step,                &
                                   config_flags,                  &
                                   msfux, msfuy, msfvx, msfvy,    &
@@ -1316,7 +1340,7 @@ SUBROUTINE rk_scalar_tend ( scs, sce, config_flags,          &
         CALL advect_scalar_wenopd   ( scalar(ims,kms,jms,im),             &
                                       scalar_old(ims,kms,jms,im),         &
                                       advect_tend(ims,kms,jms),           &
-                                      ru, rv, wwE, c1h, c2h,              &
+                                      ru, rv, wwX, c1h, c2h,              &
                                       mut, mub, mu_old,                   &
                                       time_step, config_flags,            &
                                       msfux, msfuy, msfvx, msfvy,         &
@@ -1331,7 +1355,7 @@ SUBROUTINE rk_scalar_tend ( scs, sce, config_flags,          &
         CALL advect_scalar     ( scalar(ims,kms,jms,im),        &
                                  scalar(ims,kms,jms,im),        &
                                  advect_tend(ims,kms,jms),      &
-                                 ru, rv, wwE, c1h, c2h,         &
+                                 ru, rv, wwX, c1h, c2h,         &
                                  mut, time_step,                &
                                  config_flags,                  &
                                  msfux, msfuy, msfvx, msfvy,    &

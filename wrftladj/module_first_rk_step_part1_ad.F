@@ -156,6 +156,7 @@ CONTAINS
                                       sips , sipe , sjps , sjpe , skps , skpe
 
    CHARACTER (LEN=256) :: mminlu
+   REAL, DIMENSION( ims:ime, jms:jme ) :: mub_p0   !SHP_shvc SHVC (hybrid_opt=4) not supported: zero mub_p (with c5=c1, c6=c3) gives the hybrid coordinate
 
 #if ( WRF_DFI_RADAR == 1 )
     INTEGER  do_capsupress   ! =1 do CAP supress, other = don't
@@ -173,6 +174,7 @@ CONTAINS
    if (present(f_flux)) l_flux=f_flux
 
     rk_step = 1
+    mub_p0 = 0.0   !SHP_shvc
 
 #ifdef DM_PARALLEL
 #     include "HALO_EM_PHYS_A.inc"
@@ -184,8 +186,8 @@ CONTAINS
 
         CALL wrf_debug ( 200 , ' call phy_prep' )
         CALL phy_prep ( config_flags,                                    &
-                        grid%mut, grid%muu, grid%muv,                    &
-                        grid%c1h, grid%c2h, grid%c1f, grid%c2f,          &
+                        grid%mut, grid%muu, grid%muv, mub_p0,            &
+                        grid%c1h, grid%c2h, grid%c1f, grid%c2f, grid%c1h, &
                         grid%u_2, grid%v_2, grid%p, grid%pb, grid%alt,   &
                         grid%ph_2, grid%phb, grid%t_2, moist, num_moist, &
                         grid%rho,th_phy, grid%th_phy_m_t0,               &

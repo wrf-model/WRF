@@ -149,6 +149,8 @@ SUBROUTINE solve_em_ad ( grid , config_flags  &
    ! Whether advection should produce decoupled horizontal and vertical advective tendency outputs
    LOGICAL                        :: tenddec
 
+   real ,DIMENSION(grid%sm31:grid%em31,grid%sm33:grid%em33) :: mub_p0, muu_p0, muv_p0   !SHP_shvc SHVC (hybrid_opt=4) not supported: zero mub_p (with c5=c1, c6=c3) gives the hybrid coordinate
+
    ! Flag for producing diagnostic fields (e.g., radar reflectivity)
    LOGICAL                        :: diag_flag
    LOGICAL                        :: restart_flag ! tells if it is a restart timestep to write restart files
@@ -275,6 +277,12 @@ SUBROUTINE solve_em_ad ( grid , config_flags  &
                              sids, side, sjds, sjde, skds, skde,    &
                              sims, sime, sjms, sjme, skms, skme,    &
                              sips, sipe, sjps, sjpe, skps, skpe    )
+   mub_p0 = 0.0   !SHP_shvc
+   muu_p0 = 0.0   !SHP_shvc
+   muv_p0 = 0.0   !SHP_shvc
+   IF ( config_flags%hybrid_opt == 4 ) THEN   !SHP_shvc
+      CALL wrf_error_fatal( 'WRFPlus does not work with SHVC (hybrid_opt = 4)' )
+   END IF
    k_start         = kps
    k_end           = kpe
 
@@ -530,9 +538,9 @@ BENCH_START(step_prep_tim)
 
        CALL rk_step_prep  ( config_flags, rk_step,            &
                             grid%u_2, grid%v_2, grid%w_2, grid%t_2, grid%ph_2, grid%mu_2,   &
-                            grid%c1h, grid%c2h, grid%c1f, grid%c2f, moist,                  &
+                            grid%c1h, grid%c2h, grid%c1f, grid%c2f, grid%c1h, grid%c1f, moist,                  &
                             grid%ru, grid%rv, grid%rw, grid%ww, grid%php, grid%alt, grid%muu, grid%muv,   &
-                            grid%mub, grid%mut, grid%phb, grid%pb, grid%p, grid%al, grid%alb,    &
+                            grid%mub, grid%mut, grid%phb, grid%pb, grid%p, grid%al, grid%alb, mub_p0, muu_p0, muv_p0, &
                             cqu, cqv, cqw,                    &
                             grid%msfux, grid%msfuy, grid%msfvx, grid%msfvx_inv,        &
                             grid%msfvy, grid%msftx, grid%msfty,                        &
@@ -788,8 +796,8 @@ BENCH_START(rk_tend_tim)
                          ,grid%u_1, grid%v_1, grid%w_1, grid%t_1, grid%ph_1                                    &
                          ,grid%h_diabatic, grid%phb, grid%t_init                                               &
                          ,grid%mu_1, grid%mu_2, grid%mut, grid%muu, grid%muv, grid%mub                         &
-                         ,grid%c1h, grid%c2h, grid%c1f, grid%c2f                                               &
-                         ,grid%al, grid%ht, grid%alt, grid%p, grid%pb, grid%php, cqu, cqv, cqw                 &
+                         ,muu_p0, muv_p0, mub_p0 ,grid%c1h, grid%c2h, grid%c1f, grid%c2f                                               &
+                         ,grid%c1h, grid%c1f ,grid%al, grid%ht, grid%alt, grid%p, grid%pb, grid%php, cqu, cqv, cqw                 &
                          ,grid%u_base, grid%v_base, grid%t_base, grid%qv_base, grid%z_base                     &
                          ,grid%msfux,grid%msfuy, grid%msfvx, grid%msfvx_inv                                    &
                          ,grid%msfvy, grid%msftx,grid%msfty, grid%clat, grid%f, grid%e, grid%sina, grid%cosa   &
@@ -856,9 +864,9 @@ BENCH_START(relax_bdy_dry_tim)
          CALL relax_bdy_dry ( config_flags,                                &
                               grid%u_save, grid%v_save, ph_save, grid%t_save,  &
                               w_save, mu_relax_tend,                       &
-                              grid%c1h, grid%c2h, grid%c1f, grid%c2f,      &
+                              grid%c1h, grid%c2h, grid%c1f, grid%c2f, grid%c1h, grid%c1f, &
                               grid%ru, grid%rv, grid%ph_2, grid%t_2,       &
-                              grid%w_2, grid%mu_2, grid%mut,               &
+                              grid%w_2, grid%mu_2, grid%mut, mub_p0,       &
                               grid%u_bxs,grid%u_bxe,grid%u_bys,grid%u_bye, &
                               grid%v_bxs,grid%v_bxe,grid%v_bys,grid%v_bye, &
                               grid%ph_bxs,grid%ph_bxe,grid%ph_bys,grid%ph_bye, &
@@ -889,8 +897,8 @@ BENCH_START(relax_bdy_dry_tim)
                             ru_tendf, rv_tendf, rw_tendf, ph_tendf, t_tendf, &
                             grid%u_save, grid%v_save, w_save, ph_save, grid%t_save, &
                             mu_tend, mu_tendf, rk_step,                      &
-                            grid%c1h, grid%c2h,                              &
-                            grid%h_diabatic, grid%mut, grid%msftx,           &
+                            grid%c1h, grid%c2h, grid%c1h,                    &
+                            grid%h_diabatic, grid%mut, mub_p0, grid%msftx,           &
                             grid%msfty, grid%msfux,grid%msfuy,               &
                             grid%msfvx, grid%msfvx_inv, grid%msfvy,          &
                             ids,ide, jds,jde, kds,kde,                       &
@@ -1002,9 +1010,9 @@ BENCH_START(small_step_prep_tim)
                              grid%t_1,grid%t_2,grid%ph_1,grid%ph_2,                   &
                              grid%mub, grid%mu_1, grid%mu_2,                          &
                              grid%muu, grid%muus, grid%muv, grid%muvs,                &
-                             grid%mut, grid%muts, grid%mudf,                          &
+                             grid%mut, grid%muts, grid%mudf, muu_p0, muv_p0, mub_p0,  &
                              grid%c1h, grid%c2h, grid%c1f, grid%c2f,                  &
-                             grid%c3h, grid%c4h, grid%c3f, grid%c4f,                  &
+                             grid%c3h, grid%c4h, grid%c3f, grid%c4f, grid%c1h, grid%c3h, grid%c1f, grid%c3f, &
                              grid%u_save, grid%v_save, w_save,                        &
                              grid%t_save, ph_save, mu_save,                           &
                              grid%ww, ww1,                                            &
@@ -1030,9 +1038,9 @@ BENCH_START(small_step_prep_tim)
 
        CALL calc_p_rho( grid%al, grid%p, grid%ph_2,                 &
                         grid%alt, grid%t_2, grid%t_save, c2a, pm1,  &
-                        grid%mu_2, grid%muts,                       &
+                        grid%mu_2, grid%muts, mub_p0,               &
                         grid%c1h, grid%c2h, grid%c1f, grid%c2f,     &
-                        grid%c3h, grid%c4h, grid%c3f, grid%c4f,     &
+                        grid%c3h, grid%c4h, grid%c3f, grid%c4f, grid%c1h, grid%c3h, grid%c1f, grid%c3f, &
                         grid%znu, t0,         &
                         grid%rdnw, grid%dnw, grid%smdiv,            &
                         config_flags%non_hydrostatic, 0,            &
@@ -1049,9 +1057,9 @@ BENCH_START(small_step_prep_tim)
          CALL PUSHREAL8ARRAY ( grid%mut, (ime-ims+1)*(jme-jms+1) )
 
          CALL calc_coef_w( a,alpha,gamma,                    &
-                           grid%mut,                         &
+                           grid%mut, mub_p0,                 &
                            grid%c1h, grid%c2h, grid%c1f, grid%c2f, &
-                           grid%c3h, grid%c4h, grid%c3f, grid%c4f, &
+                           grid%c3h, grid%c4h, grid%c3f, grid%c4f, grid%c1h, grid%c3h, grid%c1f, grid%c3f, &
                            cqw,                    &
                            grid%rdn, grid%rdnw, c2a,         &
                            dts_rk, g, grid%epssm,            &
@@ -1228,9 +1236,9 @@ BENCH_START(advance_uv_tim)
                            grid%p, grid%pb,                                       &
                            grid%ph_2, grid%php, grid%alt,  grid%al,               &
                            grid%mu_2,                                             &
-                           grid%muu, cqu, grid%muv, cqv, grid%mudf,               &
+                           grid%muu, cqu, grid%muv, cqv, grid%mudf, muu_p0, muv_p0, &
                            grid%c1h, grid%c2h, grid%c1f, grid%c2f,                &
-                           grid%c3h, grid%c4h, grid%c3f, grid%c4f,                &
+                           grid%c3h, grid%c4h, grid%c3f, grid%c4f, grid%c1h, grid%c3h, grid%c1f, grid%c3f, &
                            grid%msfux, grid%msfuy, grid%msfvx,                    &
                            grid%msfvx_inv, grid%msfvy,                            &
                            grid%rdx, grid%rdy, dts_rk,                            &
@@ -1353,9 +1361,9 @@ BENCH_START(advance_mu_t_tim)
 
          CALL advance_mu_t( grid%ww, ww1, grid%u_2, grid%u_save, grid%v_2, grid%v_save, &
                           grid%mu_2, grid%mut, muave, grid%muts, grid%muu, grid%muv,    &
-                          grid%mudf,                                                    &
+                          grid%mudf, muu_p0, muv_p0,                                    &
                           grid%c1h, grid%c2h, grid%c1f, grid%c2f,                       &
-                          grid%c3h, grid%c4h, grid%c3f, grid%c4f,                       &
+                          grid%c3h, grid%c4h, grid%c3f, grid%c4f, grid%c1h, grid%c3h, grid%c1f, grid%c3f, &
                           grid%ru_m, grid%rv_m, grid%ww_m,                              &
                           grid%t_2, grid%t_save, t_2save, t_tend,                       &
                           mu_tend, mu_relax_tend,                                       &
@@ -1490,9 +1498,9 @@ BENCH_START(advance_w_tim)
 
            CALL advance_w( grid%w_2, rw_tend, grid%ww, w_save,         &
                            grid%u_2, grid%v_2,                         &
-                           grid%mu_2, grid%mut, muave, grid%muts,      &
+                           grid%mu_2, grid%mut, muave, grid%muts, mub_p0, &
                            grid%c1h, grid%c2h, grid%c1f, grid%c2f,     &
-                           grid%c3h, grid%c4h, grid%c3f, grid%c4f,     &
+                           grid%c3h, grid%c4h, grid%c3f, grid%c4f, grid%c1h, grid%c3h, grid%c1f, grid%c3f, &
                            t_2save, grid%t_2, grid%t_save,             &
                            grid%ph_2, ph_save, grid%phb, ph_tend,      &
                            grid%ht, c2a, cqw, grid%alt, grid%alb,      &
@@ -1562,9 +1570,9 @@ BENCH_END(advance_w_tim)
 BENCH_START(sumflux_tim)
          CALL sumflux ( grid%u_2, grid%v_2, grid%ww,          &
                         grid%u_save, grid%v_save, ww1,        &
-                        grid%muu, grid%muv,                   &
+                        grid%muu, grid%muv, muu_p0, muv_p0,   &
                         grid%c1h, grid%c2h, grid%c1f, grid%c2f, &
-                        grid%c3h, grid%c4h, grid%c3f, grid%c4f, &
+                        grid%c3h, grid%c4h, grid%c3f, grid%c4f, grid%c1h, grid%c3h, grid%c1f, grid%c3f, &
                         grid%ru_m, grid%rv_m, grid%ww_m, grid%epssm,  &
                         grid%msfux, grid% msfuy, grid%msfvx,  &
                         grid%msfvx_inv, grid%msfvy,           &
@@ -1591,8 +1599,8 @@ BENCH_START(spec_bdynhyd_tim)
              CALL PUSHREAL8ARRAY ( grid%muts, (ime-ims+1)*(jme-jms+1) )
 
              CALL spec_bdyupdate_ph( ph_save, grid%ph_2, ph_tend,     &
-                                     mu_tend, grid%muts,              &
-                                     grid%c1f, grid%c2f, dts_rk,      &
+                                     mu_tend, grid%muts, mub_p0,      &
+                                     grid%c1f, grid%c2f, grid%c1f, dts_rk,      &
                                      'h'         , config_flags,      &
                                      grid%spec_zone,                  &
                                      ids,ide, jds,jde, kds,kde,       &
@@ -1643,9 +1651,9 @@ BENCH_END(spec_bdynhyd_tim)
           CALL PUSHREAL8ARRAY ( c2a, (ime-ims+1)*(kme-kms+1)*(jme-jms+1) )
           CALL calc_p_rho( grid%al, grid%p, grid%ph_2,                &
                           grid%alt, grid%t_2, grid%t_save, c2a, pm1,  &
-                          grid%mu_2, grid%muts,                       &
+                          grid%mu_2, grid%muts, mub_p0,               &
                           grid%c1h, grid%c2h, grid%c1f, grid%c2f,     &
-                          grid%c3h, grid%c4h, grid%c3f, grid%c4f,     &
+                          grid%c3h, grid%c4h, grid%c3f, grid%c4f, grid%c1h, grid%c3h, grid%c1f, grid%c3f, &
                           grid%znu, t0,                               &
                           grid%rdnw, grid%dnw, grid%smdiv,            &
                           config_flags%non_hydrostatic, iteration,    &
@@ -1786,9 +1794,9 @@ BENCH_START(small_step_finish_tim)
        CALL small_step_finish( grid%u_2, grid%u_1, grid%v_2, grid%v_1, grid%w_2, grid%w_1, &
                                grid%t_2, grid%t_1, grid%ph_2, grid%ph_1, grid%ww, ww1,     &
                                grid%mu_2, grid%mu_1,                       &
-                               grid%mut, grid%muts, grid%muu, grid%muus, grid%muv, grid%muvs, &
+                               grid%mut, grid%muts, grid%muu, grid%muus, grid%muv, grid%muvs, mub_p0, muu_p0, muv_p0, &
                                grid%c1h, grid%c2h, grid%c1f, grid%c2f,     &
-                               grid%c3h, grid%c4h, grid%c3f, grid%c4f,     &
+                               grid%c3h, grid%c4h, grid%c3f, grid%c4f, grid%c1h, grid%c3h, grid%c1f, grid%c3f, &
                                grid%u_save, grid%v_save, w_save,           &
                                grid%t_save, ph_save, mu_save,              &
                                grid%msfux,grid%msfuy, grid%msfvx,grid%msfvy, grid%msftx,grid%msfty, &
@@ -1908,8 +1916,8 @@ BENCH_END(small_step_finish_tim)
            CALL rk_update_scalar_pd( im, im,                                   &
                                      moist_old(ims,kms,jms,im),                &
                                      moist_tend(ims,kms,jms,im),               &
-                                     grid%c1h, grid%c2h,                       &
-                                     grid%mu_1, grid%mu_1, grid%mub,           &
+                                     grid%c1h, grid%c2h, grid%c1h,             &
+                                     grid%mu_1, grid%mu_1, grid%mub, mub_p0,   &
                                      rk_step, dt_rk, grid%spec_zone,           &
                                      config_flags,                             &
                                      ids, ide, jds, jde, kds, kde,             &
@@ -1974,8 +1982,8 @@ BENCH_END(small_step_finish_tim)
            CALL rk_update_scalar_pd( im, im,                                  &
                                      scalar_old(ims,kms,jms,im),              &
                                      scalar_tend(ims,kms,jms,im),             &
-                                     grid%c1h, grid%c2h,                      &
-                                     grid%mu_1, grid%mu_1, grid%mub,          &
+                                     grid%c1h, grid%c2h, grid%c1h,            &
+                                     grid%mu_1, grid%mu_1, grid%mub, mub_p0,  &
                                      rk_step, dt_rk, grid%spec_zone,          &
                                      config_flags,                            &
                                      ids, ide, jds, jde, kds, kde,            &
@@ -2042,8 +2050,8 @@ BENCH_END(small_step_finish_tim)
              CALL rk_update_scalar_pd( im, im,                                  &
                                        chem_old(ims,kms,jms,im),                &
                                        chem_tend(ims,kms,jms,im),               &
-                                       grid%c1h, grid%c2h,                      &
-                                       grid%mu_1, grid%mu_1, grid%mub,          &
+                                       grid%c1h, grid%c2h, grid%c1h,            &
+                                       grid%mu_1, grid%mu_1, grid%mub, mub_p0,  &
                                        rk_step, dt_rk, grid%spec_zone,          &
                                        config_flags,                            &
                                        ids, ide, jds, jde, kds, kde,            &
@@ -2107,8 +2115,8 @@ BENCH_END(small_step_finish_tim)
              CALL rk_update_scalar_pd( im, im,                                  &
                                        tracer_old(ims,kms,jms,im),              &
                                        tracer_tend(ims,kms,jms,im),             &
-                                       grid%c1h, grid%c2h,                      &
-                                       grid%mu_1, grid%mu_1, grid%mub,          &
+                                       grid%c1h, grid%c2h, grid%c1h,            &
+                                       grid%mu_1, grid%mu_1, grid%mub, mub_p0,  &
                                        rk_step, dt_rk, grid%spec_zone,          &
                                        config_flags,                            &
                                        ids, ide, jds, jde, kds, kde,            &
@@ -2175,8 +2183,8 @@ BENCH_END(small_step_finish_tim)
            CALL rk_update_scalar_pd( 1, 1,                                    &
                                      grid%tke_1,                              &
                                      tke_tend(ims,kms,jms),                   &
-                                     grid%c1h, grid%c2h,                      &
-                                     grid%mu_1, grid%mu_1, grid%mub,          &
+                                     grid%c1h, grid%c2h, grid%c1h,            &
+                                     grid%mu_1, grid%mu_1, grid%mub, mub_p0,  &
                                      rk_step, dt_rk, grid%spec_zone,          &
                                      config_flags,                            &
                                      ids, ide, jds, jde, kds, kde,            &
@@ -2296,8 +2304,8 @@ BENCH_START(rk_scalar_tend_tim)
                            rk_step, dt_rk,                                   &
                            grid%ru_m, grid%rv_m, grid%ww_m, wwE, wwI,        &
                            grid%u_1, grid%v_1,                               &
-                           grid%muts, grid%mub, grid%mu_1,                   &
-                           grid%c1h, grid%c2h, grid%c1f, grid%c2f,           &
+                           grid%muts, grid%mub, grid%mu_1, mub_p0,           &
+                           grid%c1h, grid%c2h, grid%c1f, grid%c2f, grid%c1h, grid%c1f, &
                            grid%alt,                                         &
                            moist_old(ims,kms,jms,im),                        &
                            moist(ims,kms,jms,im),                            &
@@ -2345,8 +2353,8 @@ BENCH_START(rlx_bdy_scalar_tim)
                    CALL PUSHREAL8ARRAY ( grid%mut, (ime-ims+1)*(jme-jms+1) )
                    !CALL push4backup (moist(:,:,:,im), "moist") 
                    CALL relax_bdy_scalar ( moist_tend(ims,kms,jms,im),         &
-                                     moist(ims,kms,jms,im),  grid%mut,         &
-                                     grid%c1h, grid%c2h,                       &
+                                     moist(ims,kms,jms,im),  grid%mut, mub_p0, &
+                                     grid%c1h, grid%c2h, grid%c1h,             &
                                      moist_bxs(jms,kms,1,im),moist_bxe(jms,kms,1,im), &
                                      moist_bys(ims,kms,1,im),moist_bye(ims,kms,1,im), &
                                      moist_btxs(jms,kms,1,im),moist_btxe(jms,kms,1,im), &
@@ -2416,8 +2424,8 @@ BENCH_START(update_scal_tim)
                                advect_tend=advect_tend,                                &
                                h_tendency=h_tendency, z_tendency=z_tendency,           & 
                                msftx=grid%msftx,msfty=grid%msfty,                      &
-                               c1=grid%c1h, c2=grid%c2h,                               &
-                               mu_old=grid%mu_1, mu_new=grid%mu_2, mu_base=grid%mub,   &
+                               c1=grid%c1h, c2=grid%c2h, c5=grid%c1h,                  &
+                               mu_old=grid%mu_1, mu_new=grid%mu_2, mu_base=grid%mub, mub_p=mub_p0, &
                                rk_step=rk_step, dt=dt_rk, spec_zone=grid%spec_zone,    &
                                config_flags=config_flags, tenddec=tenddec,             & 
                                ids=ids, ide=ide, jds=jds, jde=jde, kds=kds, kde=kde,   &
@@ -2503,8 +2511,8 @@ BENCH_START(tke_adv_tim)
                             rk_step, dt_rk,                                        &
                             grid%ru_m, grid%rv_m, grid%ww_m, wwE, wwI,             &
                             grid%u_1, grid%v_1,                                    &
-                            grid%muts, grid%mub, grid%mu_1,                        &
-                            grid%c1h, grid%c2h, grid%c1f, grid%c2f,                &
+                            grid%muts, grid%mub, grid%mu_1, mub_p0,                &
+                            grid%c1h, grid%c2h, grid%c1f, grid%c2f, grid%c1h, grid%c1f, &
                             grid%alt,                                              &
                             grid%tke_1,                                            &
                             grid%tke_2,                                            &
@@ -2551,8 +2559,8 @@ BENCH_START(tke_adv_tim)
                                   advect_tend=advect_tend,                                &
                                   h_tendency=h_tendency, z_tendency=z_tendency,           &
                                   msftx=grid%msftx,msfty=grid%msfty,                      &
-                                  c1=grid%c1h, c2=grid%c2h,                               &
-                                  mu_old=grid%mu_1, mu_new=grid%mu_2, mu_base=grid%mub,   &
+                                  c1=grid%c1h, c2=grid%c2h, c5=grid%c1h,                  &
+                                  mu_old=grid%mu_1, mu_new=grid%mu_2, mu_base=grid%mub, mub_p=mub_p0, &
                                   rk_step=rk_step, dt=dt_rk, spec_zone=grid%spec_zone,    &
                                   config_flags=config_flags, tenddec=tenddec,             &
                                   ids=ids, ide=ide, jds=jds, jde=jde, kds=kds, kde=kde,   &
@@ -2753,8 +2761,8 @@ BENCH_START(tracer_adv_tim)
                               rk_step, dt_rk,                                    &
                               grid%ru_m, grid%rv_m, grid%ww_m, wwE, wwI,         &
                               grid%u_1, grid%v_1,                                &
-                              grid%muts, grid%mub, grid%mu_1,                    &
-                              grid%c1h, grid%c2h, grid%c1f, grid%c2f,            &
+                              grid%muts, grid%mub, grid%mu_1, mub_p0,            &
+                              grid%c1h, grid%c2h, grid%c1f, grid%c2f, grid%c1h, grid%c1f, &
                               grid%alt,                                          &
                               tracer_old(ims,kms,jms,ic),                        &
                               tracer(ims,kms,jms,ic),                            &
@@ -2787,8 +2795,8 @@ BENCH_START(tracer_adv_tim)
              IF(ic.eq.1)CALL wrf_debug ( 10 , ' have_bcs_tracer' )
 
              CALL relax_bdy_scalar ( tracer_tend(ims,kms,jms,ic),                                  &
-                                     tracer(ims,kms,jms,ic),  grid%mut,                            &
-                                     grid%c1h, grid%c2h,                                           &
+                                     tracer(ims,kms,jms,ic),  grid%mut, mub_p0,                    &
+                                     grid%c1h, grid%c2h, grid%c1h,                                 &
                                      tracer_bxs(jms,kms,1,ic),tracer_bxe(jms,kms,1,ic),            &
                                      tracer_bys(ims,kms,1,ic),tracer_bye(ims,kms,1,ic),            &
                                      tracer_btxs(jms,kms,1,ic),tracer_btxe(jms,kms,1,ic),          &
@@ -2844,8 +2852,8 @@ BENCH_START(tracer_adv_tim)
                                   advect_tend=advect_tend,                                &
                                   h_tendency=h_tendency, z_tendency=z_tendency,           & 
                                   msftx=grid%msftx,msfty=grid%msfty,                      &
-                                  c1=grid%c1h, c2=grid%c2h,                               &
-                                  mu_old=grid%mu_1, mu_new=grid%mu_2, mu_base=grid%mub,   &
+                                  c1=grid%c1h, c2=grid%c2h, c5=grid%c1h,                  &
+                                  mu_old=grid%mu_1, mu_new=grid%mu_2, mu_base=grid%mub, mub_p=mub_p0, &
                                   rk_step=rk_step, dt=dt_rk, spec_zone=grid%spec_zone,    &
                                   config_flags=config_flags, tenddec=tenddec,             & 
                                   ids=ids, ide=ide, jds=jds, jde=jde, kds=kds, kde=kde,   &
@@ -2914,8 +2922,8 @@ BENCH_END(tracer_adv_tim)
                                  rk_step, dt_rk,                                  &
                                  grid%ru_m, grid%rv_m, grid%ww_m, wwE, wwI,       &
                                  grid%u_1, grid%v_1,                              &
-                                 grid%muts, grid%mub, grid%mu_1,                  &
-                                 grid%c1h, grid%c2h, grid%c1f, grid%c2f,          &
+                                 grid%muts, grid%mub, grid%mu_1, mub_p0,          &
+                                 grid%c1h, grid%c2h, grid%c1f, grid%c2f, grid%c1h, grid%c1f, &
                                  grid%alt,                                        &
                                  scalar_old(ims,kms,jms,is),                      &
                                  scalar(ims,kms,jms,is),                          &
@@ -2942,8 +2950,8 @@ BENCH_END(tracer_adv_tim)
                !CALL push4backup (grid%mut, "mut") 
                !CALL push4backup (scalar(:,:,:,is), "scalar") 
                CALL relax_bdy_scalar ( scalar_tend(ims,kms,jms,is),                            &
-                                       scalar(ims,kms,jms,is),  grid%mut,                      &
-                                       grid%c1h, grid%c2h,                                     &
+                                       scalar(ims,kms,jms,is),  grid%mut, mub_p0,              &
+                                       grid%c1h, grid%c2h, grid%c1h,                           &
                                        scalar_bxs(jms,kms,1,is),scalar_bxe(jms,kms,1,is),      &
                                        scalar_bys(ims,kms,1,is),scalar_bye(ims,kms,1,is),      &
                                        scalar_btxs(jms,kms,1,is),scalar_btxe(jms,kms,1,is),    &
@@ -2999,8 +3007,8 @@ BENCH_END(tracer_adv_tim)
                                   advect_tend=advect_tend,                                &
                                   h_tendency=h_tendency, z_tendency=z_tendency,           & 
                                   msftx=grid%msftx,msfty=grid%msfty,                      &
-                                  c1=grid%c1h, c2=grid%c2h,                               &
-                                  mu_old=grid%mu_1, mu_new=grid%mu_2, mu_base=grid%mub,   &
+                                  c1=grid%c1h, c2=grid%c2h, c5=grid%c1h,                  &
+                                  mu_old=grid%mu_1, mu_new=grid%mu_2, mu_base=grid%mub, mub_p=mub_p0, &
                                   rk_step=rk_step, dt=dt_rk, spec_zone=grid%spec_zone,    &
                                   config_flags=config_flags, tenddec=tenddec,             & 
                                   ids=ids, ide=ide, jds=jds, jde=jde, kds=kds, kde=kde,   &
@@ -3085,8 +3093,8 @@ BENCH_END(tracer_adv_tim)
 BENCH_START(calc_p_rho_tim)
 
        CALL calc_p_rho_phi( moist, num_3d_m, config_flags%hypsometric_opt,  &
-                            grid%al, grid%alb, grid%mu_2, grid%muts,  &
-                            grid%c1h, grid%c2h, grid%c3h, grid%c4h, grid%c3f, grid%c4f, &
+                            grid%al, grid%alb, grid%mu_2, grid%muts, mub_p0, &
+                            grid%c1h, grid%c2h, grid%c3h, grid%c4h, grid%c3f, grid%c4f, grid%c1h, grid%c3h, grid%c1f, grid%c3f, &
                             grid%ph_2, grid%phb, grid%p, grid%pb, grid%t_2,     &
                             p0, t0, grid%p_top, grid%znu, grid%znw, grid%dnw, grid%rdnw,    &
                             grid%rdn, config_flags%non_hydrostatic, config_flags%use_theta_m, &
@@ -3118,8 +3126,8 @@ BENCH_END(calc_p_rho_tim)
              IF ( config_flags%coupled_filtering ) THEN
              CALL couple_scalars_for_filter ( FIELD=moist(ims,kms,jms,im)        &
                     ,MU=grid%mu_2 , MUB=grid%mub                                 &
-                    ,C1=grid%c1h , C2=grid%c2h                                   &
-                    ,ids=ids,ide=ide,jds=jds,jde=jde,kds=kds,kde=kde             &
+                    ,mub_p=mub_p0 ,C1=grid%c1h , C2=grid%c2h                                   &
+                    ,c5=grid%c1h ,ids=ids,ide=ide,jds=jds,jde=jde,kds=kds,kde=kde             &
                     ,ims=ims,ime=ime,jms=jms,jme=jme,kms=kms,kme=kme             &
                     ,ips=ips,ipe=ipe,jps=jps,jpe=jpe,kps=kps,kpe=kpe          )
              END IF
@@ -3150,8 +3158,8 @@ BENCH_END(calc_p_rho_tim)
              IF ( config_flags%coupled_filtering ) THEN
              CALL uncouple_scalars_for_filter ( FIELD=moist(ims,kms,jms,im)      &
                     ,MU=grid%mu_2 , MUB=grid%mub                                 &
-                    ,C1=grid%c1h , C2=grid%c2h                                   &
-                    ,ids=ids,ide=ide,jds=jds,jde=jde,kds=kds,kde=kde             &
+                    ,mub_p=mub_p0 ,C1=grid%c1h , C2=grid%c2h                                   &
+                    ,c5=grid%c1h ,ids=ids,ide=ide,jds=jds,jde=jde,kds=kds,kde=kde             &
                     ,ims=ims,ime=ime,jms=jms,jme=jme,kms=kms,kme=kme             &
                     ,ips=ips,ipe=ipe,jps=jps,jpe=jpe,kps=kps,kpe=kpe          )
              END IF
@@ -3164,8 +3172,8 @@ BENCH_END(calc_p_rho_tim)
              IF ( config_flags%coupled_filtering ) THEN
              CALL couple_scalars_for_filter ( FIELD=chem(ims,kms,jms,im)         &
                     ,MU=grid%mu_2 , MUB=grid%mub                                 &
-                    ,C1=grid%c1h , C2=grid%c2h                                   &
-                    ,ids=ids,ide=ide,jds=jds,jde=jde,kds=kds,kde=kde             &
+                    ,mub_p=mub_p0 ,C1=grid%c1h , C2=grid%c2h                                   &
+                    ,c5=grid%c1h ,ids=ids,ide=ide,jds=jds,jde=jde,kds=kds,kde=kde             &
                     ,ims=ims,ime=ime,jms=jms,jme=jme,kms=kms,kme=kme             &
                     ,ips=ips,ipe=ipe,jps=jps,jpe=jpe,kps=kps,kpe=kpe           )
              END IF
@@ -3196,8 +3204,8 @@ BENCH_END(calc_p_rho_tim)
              IF ( config_flags%coupled_filtering ) THEN
              CALL uncouple_scalars_for_filter ( FIELD=chem(ims,kms,jms,im)       &
                     ,MU=grid%mu_2 , MUB=grid%mub                                 &
-                    ,C1=grid%c1h , C2=grid%c2h                                   &
-                    ,ids=ids,ide=ide,jds=jds,jde=jde,kds=kds,kde=kde             &
+                    ,mub_p=mub_p0 ,C1=grid%c1h , C2=grid%c2h                                   &
+                    ,c5=grid%c1h ,ids=ids,ide=ide,jds=jds,jde=jde,kds=kds,kde=kde             &
                     ,ims=ims,ime=ime,jms=jms,jme=jme,kms=kms,kme=kme             &
                     ,ips=ips,ipe=ipe,jps=jps,jpe=jpe,kps=kps,kpe=kpe          )
              END IF
@@ -3209,8 +3217,8 @@ BENCH_END(calc_p_rho_tim)
              IF ( config_flags%coupled_filtering ) THEN
              CALL couple_scalars_for_filter ( FIELD=tracer(ims,kms,jms,im)       &
                     ,MU=grid%mu_2 , MUB=grid%mub                                 &
-                    ,C1=grid%c1h , C2=grid%c2h                                   &
-                    ,ids=ids,ide=ide,jds=jds,jde=jde,kds=kds,kde=kde             &
+                    ,mub_p=mub_p0 ,C1=grid%c1h , C2=grid%c2h                                   &
+                    ,c5=grid%c1h ,ids=ids,ide=ide,jds=jds,jde=jde,kds=kds,kde=kde             &
                     ,ims=ims,ime=ime,jms=jms,jme=jme,kms=kms,kme=kme             &
                     ,ips=ips,ipe=ipe,jps=jps,jpe=jpe,kps=kps,kpe=kpe           )
              END IF
@@ -3241,8 +3249,8 @@ BENCH_END(calc_p_rho_tim)
              IF ( config_flags%coupled_filtering ) THEN
              CALL uncouple_scalars_for_filter ( FIELD=tracer(ims,kms,jms,im)     &
                     ,MU=grid%mu_2 , MUB=grid%mub                                 &
-                    ,C1=grid%c1h , C2=grid%c2h                                   &
-                    ,ids=ids,ide=ide,jds=jds,jde=jde,kds=kds,kde=kde             &
+                    ,mub_p=mub_p0 ,C1=grid%c1h , C2=grid%c2h                                   &
+                    ,c5=grid%c1h ,ids=ids,ide=ide,jds=jds,jde=jde,kds=kds,kde=kde             &
                     ,ims=ims,ime=ime,jms=jms,jme=jme,kms=kms,kme=kme             &
                     ,ips=ips,ipe=ipe,jps=jps,jpe=jpe,kps=kps,kpe=kpe          )
              END IF
@@ -3255,8 +3263,8 @@ BENCH_END(calc_p_rho_tim)
              IF ( config_flags%coupled_filtering ) THEN
              CALL couple_scalars_for_filter ( FIELD=scalar(ims,kms,jms,im)     &
                   ,MU=grid%mu_2 , MUB=grid%mub                                 &
-                  ,C1=grid%c1h , C2=grid%c2h                                   &
-                  ,ids=ids,ide=ide,jds=jds,jde=jde,kds=kds,kde=kde             &
+                  ,mub_p=mub_p0 ,C1=grid%c1h , C2=grid%c2h                                   &
+                  ,c5=grid%c1h ,ids=ids,ide=ide,jds=jds,jde=jde,kds=kds,kde=kde             &
                   ,ims=ims,ime=ime,jms=jms,jme=jme,kms=kms,kme=kme             &
                   ,ips=ips,ipe=ipe,jps=jps,jpe=jpe,kps=kps,kpe=kpe          )
              END IF
@@ -3287,8 +3295,8 @@ BENCH_END(calc_p_rho_tim)
              IF ( config_flags%coupled_filtering ) THEN
              CALL uncouple_scalars_for_filter ( FIELD=scalar(ims,kms,jms,im)   &
                   ,MU=grid%mu_2 , MUB=grid%mub                                 &
-                  ,C1=grid%c1h , C2=grid%c2h                                   &
-                  ,ids=ids,ide=ide,jds=jds,jde=jde,kds=kds,kde=kde             &
+                  ,mub_p=mub_p0 ,C1=grid%c1h , C2=grid%c2h                                   &
+                  ,c5=grid%c1h ,ids=ids,ide=ide,jds=jds,jde=jde,kds=kds,kde=kde             &
                   ,ims=ims,ime=ime,jms=jms,jme=jme,kms=kms,kme=kme             &
                   ,ips=ips,ipe=ipe,jps=jps,jpe=jpe,kps=kps,kpe=kpe          )
              END IF
@@ -3378,8 +3386,8 @@ BENCH_START(diag_w_tim)
 
            !CALL push4backup (grid%muts, "muts")
            !CALL push4backup (ph_tend, "ph_tend")
-           CALL diagnose_w( ph_tend, grid%ph_2, grid%ph_1, grid%w_2, grid%muts, &
-                            grid%c1f, grid%c2f, dt_rk,                          &
+           CALL diagnose_w( ph_tend, grid%ph_2, grid%ph_1, grid%w_2, grid%muts, mub_p0, &
+                            grid%c1f, grid%c2f, grid%c1f, dt_rk,                          &
                             grid%u_2, grid%v_2, grid%ht,                        &
                             grid%cf1, grid%cf2, grid%cf3, grid%rdx, grid%rdy, grid%msftx, grid%msfty, &
                             ids, ide, jds, jde, kds, kde,           &
@@ -3686,8 +3694,8 @@ BENCH_END(advance_ppt_tim)
    DO ij = 1 , grid%num_tiles
         CALL wrf_debug ( 200 , ' call phy_prep_part2' )
         CALL phy_prep_part2 ( config_flags,                              &
-                        grid%muts, grid%muus, grid%muvs,                 &
-                        grid%c1h, grid%c2h, grid%c1f, grid%c2f,          &
+                        grid%muts, grid%muus, grid%muvs, mub_p0,         &
+                        grid%c1h, grid%c2h, grid%c1f, grid%c2f, grid%c1h, grid%c1f, &
                         grid%rthraten,                                   &
                         grid%rthblten, grid%rublten, grid%rvblten,       &
                         grid%rqvblten, grid%rqcblten, grid%rqiblten,     &
@@ -4142,8 +4150,8 @@ BENCH_START(moist_phys_end_tim)
          IF ( config_flags%coupled_filtering ) THEN
            CALL couple_scalars_for_filter ( FIELD=moist(ims,kms,jms,im)        &
                     ,MU=grid%mu_2 , MUB=grid%mub                               &
-                    ,C1=grid%c1h , C2=grid%c2h                                 &
-                    ,ids=ids,ide=ide,jds=jds,jde=jde,kds=kds,kde=kde           &
+                    ,mub_p=mub_p0 ,C1=grid%c1h , C2=grid%c2h                                 &
+                    ,c5=grid%c1h ,ids=ids,ide=ide,jds=jds,jde=jde,kds=kds,kde=kde           &
                     ,ims=ims,ime=ime,jms=jms,jme=jme,kms=kms,kme=kme           &
                     ,ips=ips,ipe=ipe,jps=jps,jpe=jpe,kps=kps,kpe=kpe          )
          END IF
@@ -4176,8 +4184,8 @@ BENCH_START(moist_phys_end_tim)
          IF ( config_flags%coupled_filtering ) THEN
            CALL uncouple_scalars_for_filter ( FIELD=moist(ims,kms,jms,im)      &
                     ,MU=grid%mu_2 , MUB=grid%mub                               &
-                    ,C1=grid%c1h , C2=grid%c2h                                 &
-                    ,ids=ids,ide=ide,jds=jds,jde=jde,kds=kds,kde=kde           &
+                    ,mub_p=mub_p0 ,C1=grid%c1h , C2=grid%c2h                                 &
+                    ,c5=grid%c1h ,ids=ids,ide=ide,jds=jds,jde=jde,kds=kds,kde=kde           &
                     ,ims=ims,ime=ime,jms=jms,jme=jme,kms=kms,kme=kme           &
                     ,ips=ips,ipe=ipe,jps=jps,jpe=jpe,kps=kps,kpe=kpe          )
          END IF
@@ -4208,8 +4216,8 @@ BENCH_START(moist_phys_end_tim)
 
 
      CALL calc_p_rho_phi( moist, num_3d_m, config_flags%hypsometric_opt,        &
-                          grid%al, grid%alb, grid%mu_2, grid%muts,              &
-                          grid%c1h, grid%c2h, grid%c3h, grid%c4h, grid%c3f, grid%c4f, &
+                          grid%al, grid%alb, grid%mu_2, grid%muts, mub_p0,      &
+                          grid%c1h, grid%c2h, grid%c3h, grid%c4h, grid%c3f, grid%c4f, grid%c1h, grid%c3h, grid%c1f, grid%c3f, &
                           grid%ph_2, grid%phb, grid%p, grid%pb, grid%t_2,                 &
                           p0, t0, grid%p_top,grid%znu, grid%znw, grid%dnw, grid%rdnw,     &
                           grid%rdn, config_flags%non_hydrostatic, config_flags%use_theta_m, &
@@ -4233,8 +4241,8 @@ BENCH_END(moist_phys_end_tim)
      !$OMP PARALLEL DO   &
      !$OMP PRIVATE ( ij )
      DO ij = 1 , grid%num_tiles
-       CALL diagnose_w( ph_tend, grid%ph_2, grid%ph_1, grid%w_2, grid%muts, &
-                       grid%c1f, grid%c2f, dt_rk,              &
+       CALL diagnose_w( ph_tend, grid%ph_2, grid%ph_1, grid%w_2, grid%muts, mub_p0, &
+                       grid%c1f, grid%c2f, grid%c1f, dt_rk,              &
                        grid%u_2, grid%v_2, grid%ht,            &
                        grid%cf1, grid%cf2, grid%cf3, grid%rdx, grid%rdy, grid%msftx, grid%msfty, &
                        ids, ide, jds, jde, kds, kde,           &
@@ -4261,8 +4269,8 @@ BENCH_END(moist_phys_end_tim)
          IF ( config_flags%coupled_filtering ) THEN
              CALL couple_scalars_for_filter ( FIELD=chem(ims,kms,jms,im)         &
                     ,MU=grid%mu_2 , MUB=grid%mub                                 &
-                    ,C1=grid%c1h , C2=grid%c2h                                   &
-                    ,ids=ids,ide=ide,jds=jds,jde=jde,kds=kds,kde=kde             &
+                    ,mub_p=mub_p0 ,C1=grid%c1h , C2=grid%c2h                                   &
+                    ,c5=grid%c1h ,ids=ids,ide=ide,jds=jds,jde=jde,kds=kds,kde=kde             &
                     ,ims=ims,ime=ime,jms=jms,jme=jme,kms=kms,kme=kme             &
                     ,ips=ips,ipe=ipe,jps=jps,jpe=jpe,kps=kps,kpe=kpe           )
          END IF
@@ -4295,8 +4303,8 @@ BENCH_END(moist_phys_end_tim)
          IF ( config_flags%coupled_filtering ) THEN
              CALL uncouple_scalars_for_filter ( FIELD=chem(ims,kms,jms,im)     &
                     ,MU=grid%mu_2 , MUB=grid%mub                               &
-                    ,C1=grid%c1h , C2=grid%c2h                                 &
-                    ,ids=ids,ide=ide,jds=jds,jde=jde,kds=kds,kde=kde           &
+                    ,mub_p=mub_p0 ,C1=grid%c1h , C2=grid%c2h                                 &
+                    ,c5=grid%c1h ,ids=ids,ide=ide,jds=jds,jde=jde,kds=kds,kde=kde           &
                     ,ims=ims,ime=ime,jms=jms,jme=jme,kms=kms,kme=kme           &
                     ,ips=ips,ipe=ipe,jps=jps,jpe=jpe,kps=kps,kpe=kpe          )
          END IF
@@ -4307,8 +4315,8 @@ BENCH_END(moist_phys_end_tim)
          IF ( config_flags%coupled_filtering ) THEN
            CALL couple_scalars_for_filter ( FIELD=tracer(ims,kms,jms,im)       &
                     ,MU=grid%mu_2 , MUB=grid%mub                               &
-                    ,C1=grid%c1h , C2=grid%c2h                                 &
-                    ,ids=ids,ide=ide,jds=jds,jde=jde,kds=kds,kde=kde           &
+                    ,mub_p=mub_p0 ,C1=grid%c1h , C2=grid%c2h                                 &
+                    ,c5=grid%c1h ,ids=ids,ide=ide,jds=jds,jde=jde,kds=kds,kde=kde           &
                     ,ims=ims,ime=ime,jms=jms,jme=jme,kms=kms,kme=kme           &
                     ,ips=ips,ipe=ipe,jps=jps,jpe=jpe,kps=kps,kpe=kpe          )
          END IF
@@ -4341,8 +4349,8 @@ BENCH_END(moist_phys_end_tim)
          IF ( config_flags%coupled_filtering ) THEN
            CALL uncouple_scalars_for_filter ( FIELD=tracer(ims,kms,jms,im)     &
                     ,MU=grid%mu_2 , MUB=grid%mub                               &
-                    ,C1=grid%c1h , C2=grid%c2h                                 &
-                    ,ids=ids,ide=ide,jds=jds,jde=jde,kds=kds,kde=kde           &
+                    ,mub_p=mub_p0 ,C1=grid%c1h , C2=grid%c2h                                 &
+                    ,c5=grid%c1h ,ids=ids,ide=ide,jds=jds,jde=jde,kds=kds,kde=kde           &
                     ,ims=ims,ime=ime,jms=jms,jme=jme,kms=kms,kme=kme           &
                     ,ips=ips,ipe=ipe,jps=jps,jpe=jpe,kps=kps,kpe=kpe          )
          END IF
@@ -4354,8 +4362,8 @@ BENCH_END(moist_phys_end_tim)
          IF ( config_flags%coupled_filtering ) THEN
            CALL couple_scalars_for_filter ( FIELD=scalar(ims,kms,jms,im)       &
                   ,MU=grid%mu_2 , MUB=grid%mub                                 &
-                  ,C1=grid%c1h , C2=grid%c2h                                   &
-                  ,ids=ids,ide=ide,jds=jds,jde=jde,kds=kds,kde=kde             &
+                  ,mub_p=mub_p0 ,C1=grid%c1h , C2=grid%c2h                                   &
+                  ,c5=grid%c1h ,ids=ids,ide=ide,jds=jds,jde=jde,kds=kds,kde=kde             &
                   ,ims=ims,ime=ime,jms=jms,jme=jme,kms=kms,kme=kme             &
                   ,ips=ips,ipe=ipe,jps=jps,jpe=jpe,kps=kps,kpe=kpe            )
          END IF
@@ -4388,8 +4396,8 @@ BENCH_END(moist_phys_end_tim)
          IF ( config_flags%coupled_filtering ) THEN
            CALL uncouple_scalars_for_filter ( FIELD=scalar(ims,kms,jms,im)     &
                   ,MU=grid%mu_2 , MUB=grid%mub                                 &
-                  ,C1=grid%c1h , C2=grid%c2h                                   &
-                  ,ids=ids,ide=ide,jds=jds,jde=jde,kds=kds,kde=kde             &
+                  ,mub_p=mub_p0 ,C1=grid%c1h , C2=grid%c2h                                   &
+                  ,c5=grid%c1h ,ids=ids,ide=ide,jds=jds,jde=jde,kds=kds,kde=kde             &
                   ,ims=ims,ime=ime,jms=jms,jme=jme,kms=kms,kme=kme             &
                   ,ips=ips,ipe=ipe,jps=jps,jpe=jpe,kps=kps,kpe=kpe          )
          END IF
@@ -4569,7 +4577,7 @@ BENCH_END(bc_2d_tim)
 
      CALL wrf_debug ( 200 , ' call spec_bdy_final' )
 
-     CALL spec_bdy_final   ( grid%u_2, grid%muus, grid%c1h, grid%c2h, grid%msfuy,&
+     CALL spec_bdy_final   ( grid%u_2, grid%muus, mub_p0, grid%c1h, grid%c2h, grid%c1h, grid%msfuy,&
                                 grid%u_bxs, grid%u_bxe, grid%u_bys, grid%u_bye,  &
                                 grid%u_btxs,grid%u_btxe,grid%u_btys,grid%u_btye, &
                                 'u', config_flags,                               &
@@ -4582,7 +4590,7 @@ BENCH_END(bc_2d_tim)
                                 grid%j_start(ij), grid%j_end(ij),       &
                                 k_start    , k_end                     )
 
-     CALL spec_bdy_final   ( grid%v_2, grid%muvs, grid%c1h, grid%c2h, grid%msfvx,&
+     CALL spec_bdy_final   ( grid%v_2, grid%muvs, mub_p0, grid%c1h, grid%c2h, grid%c1h, grid%msfvx,&
                                 grid%v_bxs, grid%v_bxe, grid%v_bys, grid%v_bye,  &
                                 grid%v_btxs,grid%v_btxe,grid%v_btys,grid%v_btye, &
                                 'v', config_flags,                               &
@@ -4596,7 +4604,7 @@ BENCH_END(bc_2d_tim)
                                 k_start    , k_end                     )
 
      IF( config_flags%nested) THEN
-       CALL spec_bdy_final   ( grid%w_2, grid%muts, grid%c1h, grid%c2h, grid%msfty, &
+       CALL spec_bdy_final   ( grid%w_2, grid%muts, mub_p0, grid%c1h, grid%c2h, grid%c1h, grid%msfty, &
                                 grid%w_bxs, grid%w_bxe, grid%w_bys, grid%w_bye,  &
                                 grid%w_btxs,grid%w_btxe,grid%w_btys,grid%w_btye, &
                                 'w', config_flags,                               &
@@ -4610,7 +4618,7 @@ BENCH_END(bc_2d_tim)
                                 k_start    , k_end                     )
      ENDIF
 
-     CALL spec_bdy_final   ( grid%t_2, grid%muts, grid%c1h, grid%c2h, grid%msfty,&
+     CALL spec_bdy_final   ( grid%t_2, grid%muts, mub_p0, grid%c1h, grid%c2h, grid%c1h, grid%msfty,&
                                 grid%t_bxs, grid%t_bxe, grid%t_bys, grid%t_bye,  &
                                 grid%t_btxs,grid%t_btxe,grid%t_btys,grid%t_btye, &
                                 't', config_flags,                               &
@@ -4623,7 +4631,7 @@ BENCH_END(bc_2d_tim)
                                 grid%j_start(ij), grid%j_end(ij),       &
                                 k_start    , k_end                     )
 
-     CALL spec_bdy_final   ( grid%ph_2, grid%muts, grid%c1h, grid%c2h, grid%msfty,   &
+     CALL spec_bdy_final   ( grid%ph_2, grid%muts, mub_p0, grid%c1h, grid%c2h, grid%c1h, grid%msfty,   &
                                 grid%ph_bxs, grid%ph_bxe, grid%ph_bys, grid%ph_bye,  &
                                 grid%ph_btxs,grid%ph_btxe,grid%ph_btys,grid%ph_btye, &
                                 'h', config_flags,                               &
@@ -4636,7 +4644,7 @@ BENCH_END(bc_2d_tim)
                                 grid%j_start(ij), grid%j_end(ij),       &
                                 k_start    , k_end                     )
 
-     CALL spec_bdy_final   ( grid%mu_2, grid%muts, grid%c1h, grid%c2h, grid%msfty,   &
+     CALL spec_bdy_final   ( grid%mu_2, grid%muts, mub_p0, grid%c1h, grid%c2h, grid%c1h, grid%msfty,   &
                                 grid%mu_bxs, grid%mu_bxe, grid%mu_bys, grid%mu_bye,  &
                                 grid%mu_btxs,grid%mu_btxe,grid%mu_btys,grid%mu_btye, &
                                 'm', config_flags,                               &
@@ -4653,8 +4661,8 @@ BENCH_END(bc_2d_tim)
 
      IF ( im .EQ. P_QV .OR. config_flags%nested .OR. &
              ( config_flags%specified .AND. config_flags%have_bcs_moist ) ) THEN
-        CALL spec_bdy_final   ( moist(ims,kms,jms,im), grid%muts,                &
-                                grid%c1h, grid%c2h, grid%msfty,                  &
+        CALL spec_bdy_final   ( moist(ims,kms,jms,im), grid%muts, mub_p0,        &
+                                grid%c1h, grid%c2h, grid%c1h, grid%msfty,                  &
                                 moist_bxs(jms,kms,1,im),moist_bxe(jms,kms,1,im), &
                                 moist_bys(ims,kms,1,im),moist_bye(ims,kms,1,im), &
                                 moist_btxs(jms,kms,1,im),moist_btxe(jms,kms,1,im), &
@@ -4701,8 +4709,8 @@ BENCH_END(bc_2d_tim)
      tracer_species_bdy_loop_3 : DO im = PARAM_FIRST_SCALAR , num_tracer
 
      IF( ( config_flags%nested ) ) THEN
-        CALL spec_bdy_final   ( tracer(ims,kms,jms,im), grid%muts,                 &
-                                grid%c1h, grid%c2h, grid%msfty,                    &
+        CALL spec_bdy_final   ( tracer(ims,kms,jms,im), grid%muts, mub_p0,         &
+                                grid%c1h, grid%c2h, grid%c1h, grid%msfty,                    &
                                 tracer_bxs(jms,kms,1,im),tracer_bxe(jms,kms,1,im), &
                                 tracer_bys(ims,kms,1,im),tracer_bye(ims,kms,1,im), &
                                 tracer_btxs(jms,kms,1,im),tracer_btxe(jms,kms,1,im), &
@@ -4723,8 +4731,8 @@ BENCH_END(bc_2d_tim)
      scalar_species_bdy_loop_3 : DO is = PARAM_FIRST_SCALAR , num_3d_s
 
      IF( ( config_flags%nested ) ) THEN
-        CALL spec_bdy_final   ( scalar(ims,kms,jms,is), grid%muts,                 &
-                                grid%c1h, grid%c2h, grid%msfty,                    &
+        CALL spec_bdy_final   ( scalar(ims,kms,jms,is), grid%muts, mub_p0,         &
+                                grid%c1h, grid%c2h, grid%c1h, grid%msfty,                    &
                                 scalar_bxs(jms,kms,1,is),scalar_bxe(jms,kms,1,is), &
                                 scalar_bys(ims,kms,1,is),scalar_bye(ims,kms,1,is), &
                                 scalar_btxs(jms,kms,1,is),scalar_btxe(jms,kms,1,is), &

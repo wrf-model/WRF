@@ -1214,6 +1214,7 @@ SUBROUTINE a_couple ( config_flags, mu, a_mu, mub, a_rfield, field, &
    INTEGER :: i, j, k, itf, jtf, ktf
    REAL , DIMENSION(ims:ime,jms:jme) :: muu , muv
    REAL , DIMENSION(ims:ime,jms:jme) :: a_muu , a_muv
+   REAL , DIMENSION(ims:ime,jms:jme) :: mub_p0, muu_p0, muv_p0   !SHP_shvc SHVC (hybrid_opt=4) not supported: zero mub_p (with c5=c1, c6=c3) gives the hybrid coordinate
 
 !<DESCRIPTION>
 !
@@ -1223,6 +1224,7 @@ SUBROUTINE a_couple ( config_flags, mu, a_mu, mub, a_rfield, field, &
 !</DESCRIPTION>
 
    ktf=MIN(kte,kde-1)
+   mub_p0 = 0.0   !SHP_shvc
    
    IF (name .EQ. 'u')THEN
 
@@ -1232,7 +1234,7 @@ SUBROUTINE a_couple ( config_flags, mu, a_mu, mub, a_rfield, field, &
       a_muv = 0.0 
 
       CALL calc_mu_uv ( config_flags,                 &
-                        mu, mub, muu, muv,            &
+                        mu, mub, muu, muv, mub_p0, muu_p0, muv_p0, &
                         ids, ide, jds, jde, kds, kde, &
                         ims, ime, jms, jme, kms, kme, &
                         its, ite, jts, jte, kts, kte )
@@ -1264,7 +1266,7 @@ SUBROUTINE a_couple ( config_flags, mu, a_mu, mub, a_rfield, field, &
       a_muv = 0.0 
 
       CALL calc_mu_uv ( config_flags,                 &
-                        mu, mub, muu, muv,            &
+                        mu, mub, muu, muv, mub_p0, muu_p0, muv_p0, &
                         ids, ide, jds, jde, kds, kde, &
                         ims, ime, jms, jme, kms, kme, &
                         its, ite, jts, jte, kts, kte )
@@ -1562,6 +1564,7 @@ SUBROUTINE decouple ( mu, mub, field, name, &
 
    INTEGER :: i, j, k, itf, jtf, ktf
    REAL , DIMENSION(ims:ime,jms:jme) :: muu , muv
+   REAL , DIMENSION(ims:ime,jms:jme) :: mub_p0, muu_p0, muv_p0   !SHP_shvc SHVC (hybrid_opt=4) not supported: zero mub_p (with c5=c1, c6=c3) gives the hybrid coordinate
 
 !<DESCRIPTION>
 !
@@ -1572,11 +1575,12 @@ SUBROUTINE decouple ( mu, mub, field, name, &
 
   
    ktf=MIN(kte,kde-1)
+   mub_p0 = 0.0   !SHP_shvc
   
    IF (name .EQ. 'u')THEN
 
       CALL calc_mu_uv ( config_flags,                 &
-                        mu, mub, muu, muv,            &
+                        mu, mub, muu, muv, mub_p0, muu_p0, muv_p0, &
                         ids, ide, jds, jde, kds, kde, &
                         ims, ime, jms, jme, kms, kme, &
                         its, ite, jts, jte, kts, kte )
@@ -1595,7 +1599,7 @@ SUBROUTINE decouple ( mu, mub, field, name, &
    ELSE IF (name .EQ. 'v')THEN
 
       CALL calc_mu_uv ( config_flags,                 &
-                        mu, mub, muu, muv,            &
+                        mu, mub, muu, muv, mub_p0, muu_p0, muv_p0, &
                         ids, ide, jds, jde, kds, kde, &
                         ims, ime, jms, jme, kms, kme, &
                         its, ite, jts, jte, kts, kte )

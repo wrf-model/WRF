@@ -47,6 +47,7 @@ CONTAINS
    REAL,DIMENSION(ims:ime,jms:jme) :: msftx,msfty,msfux,msfuy,msfvx,msfvx_inv,msfvy,mu, &
    a_mu,mub
    REAL,DIMENSION(ims:ime,jms:jme) :: muu,a_muu,muv,a_muv,mut,a_mut
+   REAL,DIMENSION(ims:ime,jms:jme) :: mub_p0,muu_p0,muv_p0   !SHP_shvc SHVC (hybrid_opt=4) not supported: zero mub_p (with c5=c1, c6=c3) gives the hybrid coordinate
    REAL,DIMENSION(kms:kme) :: fnm,fnp,dnw
    integer :: k
 
@@ -94,7 +95,8 @@ CONTAINS
    CALL calculate_full(mut,mub,mu,ids,ide,jds,jde,1,2,ims,ime,jms,jme,1,1,its,ite,  &
    jts,jte,1,1)
 
-   CALL calc_mu_uv(config_flags,mu,mub,muu,muv,ids,ide,jds,jde,kds,kde,ims,ime,jms,  &
+   mub_p0 = 0.0   !SHP_shvc
+   CALL calc_mu_uv(config_flags,mu,mub,muu,muv, mub_p0, muu_p0, muv_p0,ids,ide,jds,jde,kds,kde,ims,ime,jms,  &
    jme,kms,kme,its,ite,jts,jte,kts,kte)
 
 !  Remarked by Ning Pan, 2010-07-13

@@ -294,7 +294,7 @@ CONTAINS
    USE module_ra_gsfcsw     , ONLY : gsfcswrad
    USE module_ra_rrtm       , ONLY : rrtmlwrad
    USE module_ra_rrtmg_lw   , ONLY : rrtmg_lwrad, rrtmg_lwinit
-   USE module_ra_rrtmg_sw   , ONLY : rrtmg_swrad
+   USE module_ra_rrtmg_sw   , ONLY : rrtmg_swrad, rrtmg_sw_lb_begin, rrtmg_sw_lb_run
 #if( BUILD_RRTMG_FAST == 1)
    USE module_ra_rrtmg_lwf  , ONLY : rrtmg_lwrad_fast
    USE module_ra_rrtmg_swf  , ONLY : rrtmg_swrad_fast
@@ -328,6 +328,10 @@ CONTAINS
    !
 !----------------------------------------------------------------------
    IMPLICIT NONE
+#ifdef _OPENMP
+   INTEGER, EXTERNAL :: omp_get_max_threads
+#endif
+   INTEGER :: rad_nthreads   ! OpenMP threads of the radiation tile loop (SW column load balancing)
 !<DESCRIPTION>
 !
 ! Radiation_driver is the WRF mediation layer routine that provides the interface to
@@ -1025,6 +1029,8 @@ CONTAINS
 !   real, dimension(ims:ime, kms:kme, jms:jme) ::  hlw, hsw
 
    LOGICAL :: proceed_cmaq_sw
+   LOGICAL :: sw_lb_on                     ! SW column load balancing in this call
+   INTEGER :: sw_lb_mode
 
    logical, save :: firstime = .true.
    logical, save :: feedback_restart, direct_sw_feedback
@@ -1694,6 +1700,25 @@ CONTAINS
       ENDIF
    ENDIF
 
+   ! RRTMG SW: daylit columns are redistributed so that every MPI rank computes about the same number
+   ! (rrtmg_sw_lb_begin / rrtmg_sw_lb_run); results are bit-for-bit identical
+   sw_lb_on = ( sw_physics == RRTMG_SWSCHEME ) .AND. ( aer_opt == 0 ) .AND. &
+              .NOT. ( direct_sw_feedback .AND. feedback_is_ready )
+#if ( WRF_CHEM == 1 )
+   sw_lb_on = .FALSE.
+#endif
+#if ( WRF_CMAQ == 1 )
+   sw_lb_on = .FALSE.
+#endif
+   sw_lb_mode = 0
+   IF ( sw_lb_on ) THEN
+     sw_lb_mode = 1
+     CALL rrtmg_sw_lb_begin(ims,ime,jms,jme,kts,kte)
+   ENDIF
+   rad_nthreads = 1
+#ifdef _OPENMP
+   rad_nthreads = omp_get_max_threads()
+#endif
    !$OMP PARALLEL DO   &
    !$OMP PRIVATE ( ij ,i,j,k,its,ite,jts,jte)
 
@@ -2675,6 +2700,7 @@ CONTAINS
                      sw_zbbcddir=sw_zbbcddir,                           & ! WRF-CMAQ coupled model
                      sw_dirdflux=sw_dirdflux,                           & ! WRF-CMAQ coupled model
                      sw_difdflux=sw_difdflux                            & ! WRF-CMAQ coupled model
+                    ,lb_mode=sw_lb_mode                                 &
                                                                         )
 
              ! = WRF-CMAQ twoway coupled model
@@ -2690,6 +2716,7 @@ CONTAINS
                 END DO
              end if
 
+             IF ( .NOT. sw_lb_on ) THEN   ! done in the second tile loop
              DO j=jts,jte
              DO k=kts,kte
              DO i=its,ite
@@ -2697,6 +2724,7 @@ CONTAINS
              ENDDO
              ENDDO
              ENDDO
+             ENDIF
 
 #if( BUILD_RRTMK == 1)
         CASE (RRTMK_SWSCHEME)
@@ -2848,6 +2876,7 @@ CONTAINS
 
      END SELECT swrad_select    
 
+     IF ( .NOT. sw_lb_on ) THEN   ! done in the second tile loop
 !NUWRF JJS 20090623  vvvvv
      IF (sw_physics .eq. goddardswscheme) THEN
           IF ( PRESENT (tswdn) ) THEN
@@ -2937,6 +2966,8 @@ CONTAINS
                                          coszen_ref                         )
       ENDIF
 
+     ENDIF   ! .NOT. sw_lb_on
+
      IF ( PRESENT( obscur ) ) THEN
         IF ( sw_eclipse == eclipsescheme ) THEN
            DO j=jts,jte
@@ -2952,6 +2983,222 @@ CONTAINS
 
    ENDDO
    !$OMP END PARALLEL DO
+
+   IF ( sw_lb_on ) THEN   ! compute the stored daylit columns, then finish SW per tile
+     CALL rrtmg_sw_lb_run(rad_nthreads, .TRUE.)
+     proceed_cmaq_sw = .false.
+     !$OMP PARALLEL DO   &
+     !$OMP PRIVATE ( ij ,i,j,k,its,ite,jts,jte)
+     DO ij = 1 , num_tiles
+       its = i_start(ij)
+       ite = i_end(ij)
+       jts = j_start(ij)
+       jte = j_end(ij)
+             CALL RRTMG_SWRAD(                                         &
+                     RTHRATENSW=RTHRATENSW,                            &
+                     RTHRATENSWC=RTHRATENSWC,                          &
+                     SWUPT=SWUPT,SWUPTC=SWUPTC,SWUPTCLN=SWUPTCLN,      &
+                     SWDNT=SWDNT,SWDNTC=SWDNTC,SWDNTCLN=SWDNTCLN,      &
+                     SWUPB=SWUPB,SWUPBC=SWUPBC,SWUPBCLN=SWUPBCLN,      &
+                     SWDNB=SWDNB,SWDNBC=SWDNBC,SWDNBCLN=SWDNBCLN,      &
+                     SWCF=SWCF,GSW=GSW,                                &
+                     XTIME=XTIME,GMT=GMT,XLAT=XLAT,XLONG=XLONG,        &
+                     RADT=RADT,DEGRAD=DEGRAD,DECLIN=DECLIN,            &
+                     COSZR=COSZR,JULDAY=JULDAY,SOLCON=SOLCON,          &
+                     ALBEDO=ALBEDO,t3d=t,t8w=t8w,TSK=TSK,              &
+                     p3d=p,p8w=p8w,pi3d=pi,rho3d=rho,                  &
+                     dz8w=dz8w,CLDFRA3D=CLDFRA,GHG_INPUT=GHG_INPUT,    &
+#if (EM_CORE == 1)
+                     LRADIUS=lradius, IRADIUS=iradius,                 &
+#endif
+                     IS_CAMMGMP_USED=is_cammgmp_used,                  &
+                     R=R_D,G=G,              &
+!ckay
+!                    CLDFRA_KF3D=cldfra_KF,QC_KF3D=qc_KF,QI_KF3D=qi_KF,&
+                     ICLOUD=icloud,WARM_RAIN=warm_rain,                &
+                     cldovrlp=cldovrlp,idcor=idcor,                    &
+                     F_ICE_PHY=F_ICE_PHY,F_RAIN_PHY=F_RAIN_PHY,        &
+                     XLAND=XLAND,XICE=XICE,SNOW=SNOW,                  &
+                     QV3D=qv,QC3D=qc,QR3D=qr,                          &
+                     QI3D=qi,QS3D=qs,QG3D=qg,                          &
+                     O3INPUT=O3INPUT,O33D=O3RAD,                       &
+                     AER_OPT=AER_OPT,aerod=aerod,no_src=no_src_types,  &
+                     ALSWVISDIR=alswvisdir ,ALSWVISDIF=alswvisdif,     &  !Zhenxin ssib alb comp (06/2010)
+                     ALSWNIRDIR=alswnirdir ,ALSWNIRDIF=alswnirdif,     &  !Zhenxin ssib alb comp (06/2010)
+                     SWVISDIR=swvisdir ,SWVISDIF=swvisdif,             &  !Zhenxin ssib swr comp (06/2010)
+                     SWNIRDIR=swnirdir ,SWNIRDIF=swnirdif,             &  !Zhenxin ssib swr comp (06/2010)
+                     SF_SURFACE_PHYSICS=sf_surface_physics,            &  !Zhenxin ssib sw_phy   (06/2010)
+                     F_QV=f_qv,F_QC=f_qc,F_QR=f_qr,                    &
+                     F_QI=f_qi,F_QS=f_qs,F_QG=f_qg,                    &
+                     RE_CLOUD=re_cloud,RE_ICE=re_ice,RE_SNOW=re_snow,  & ! G. Thompson
+                     has_reqc=has_reqc,has_reqi=has_reqi,has_reqs=has_reqs, & ! G. Thompson
+#if ( WRF_CHEM == 1 )
+                     TAUAER300=tauaer300,TAUAER400=tauaer400,          & ! jcb
+                     TAUAER600=tauaer600,TAUAER999=tauaer999,          & ! jcb
+                     GAER300=gaer300,GAER400=gaer400,                  & ! jcb
+                     GAER600=gaer600,GAER999=gaer999,                  & ! jcb
+                     WAER300=waer300,WAER400=waer400,                  & ! jcb
+                     WAER600=waer600,WAER999=waer999,                  & ! jcb
+                     aer_ra_feedback=aer_ra_feedback,                  &
+!jdfcz               progn=progn,prescribe=prescribe,                  &
+                     progn=progn,                                      &
+#endif
+                     calc_clean_atm_diag=calc_clean_atm_diag,          &
+                     QNDROP3D=qndrop,F_QNDROP=f_qndrop,                &
+                     IDS=ids,IDE=ide, JDS=jds,JDE=jde, KDS=kds,KDE=kde,&
+                     IMS=ims,IME=ime, JMS=jms,JME=jme, KMS=kms,KME=kme,&
+                     ITS=its,ITE=ite, JTS=jts,JTE=jte, KTS=kts,KTE=kte,&
+                     SWUPFLX=SWUPFLX,SWUPFLXC=SWUPFLXC,                &
+                     SWDNFLX=SWDNFLX,SWDNFLXC=SWDNFLXC,                &
+                     tauaer3d_sw=tauaer_sw,                             & ! jararias 2013/11
+                     ssaaer3d_sw=ssaaer_sw,                             & ! jararias 2013/11
+                     asyaer3d_sw=asyaer_sw,                             & ! jararias 2013/11
+                     swddir=swddir,swddni=swddni,swddif=swddif,         & ! jararias 2013/08/10
+                     swdownc=swdownc, swddnic=swddnic, swddirc=swddirc, & ! PAJ
+                     obscur=obscur_loc,                                 & 
+                     xcoszen=coszen,yr=yr,julian=julian,mp_physics=mp_physics, &   ! jararias 2013/08/14
+                     proceed_cmaq_sw=proceed_cmaq_sw,                   & ! WRF-CMAQ coupled model
+                     nmode=3,                                           & ! WRF-CMAQ coupled model
+                     mass_ws_i=mass_ws_i,                               & ! WRF-CMAQ coupled model
+                     mass_ws_j=mass_ws_j,                               & ! WRF-CMAQ coupled model
+                     mass_ws_k=mass_ws_k,                               & ! WRF-CMAQ coupled model
+                     mass_in_i=mass_in_i,                               & ! WRF-CMAQ coupled model
+                     mass_in_j=mass_in_j,                               & ! WRF-CMAQ coupled model
+                     mass_in_k=mass_in_k,                               & ! WRF-CMAQ coupled model
+                     mass_ec_i=mass_ec_i,                               & ! WRF-CMAQ coupled model
+                     mass_ec_j=mass_ec_j,                               & ! WRF-CMAQ coupled model
+                     mass_ec_k=mass_ec_k,                               & ! WRF-CMAQ coupled model
+                     mass_ss_i=mass_ss_i,                               & ! WRF-CMAQ coupled model
+                     mass_ss_j=mass_ss_j,                               & ! WRF-CMAQ coupled model
+                     mass_ss_k=mass_ss_k,                               & ! WRF-CMAQ coupled model
+                     mass_h2o_i=mass_h2o_i,                             & ! WRF-CMAQ coupled model
+                     mass_h2o_j=mass_h2o_j,                             & ! WRF-CMAQ coupled model
+                     mass_h2o_k=mass_h2o_k,                             & ! WRF-CMAQ coupled model
+                     dgn_i=dgn_i,                                       & ! WRF-CMAQ coupled model
+                     dgn_j=dgn_j,                                       & ! WRF-CMAQ coupled model
+                     dgn_k=dgn_k,                                       & ! WRF-CMAQ coupled model
+                     sig_i=sig_i,                                       & ! WRF-CMAQ coupled model
+                     sig_j=sig_j,                                       & ! WRF-CMAQ coupled model
+                     sig_k=sig_k,                                       & ! WRF-CMAQ coupled model
+                     gtauxar_01=sw_gtauxar_01,                          & ! WRF-CMAQ coupled model
+                     gtauxar_02=sw_gtauxar_02,                          & ! WRF-CMAQ coupled model
+                     gtauxar_03=sw_gtauxar_03,                          & ! WRF-CMAQ coupled model
+                     gtauxar_04=sw_gtauxar_04,                          & ! WRF-CMAQ coupled model
+                     gtauxar_05=sw_gtauxar_05,                          & ! WRF-CMAQ coupled model
+                     asy_fac_01=sw_asy_fac_01,                          & ! WRF-CMAQ coupled model
+                     asy_fac_02=sw_asy_fac_02,                          & ! WRF-CMAQ coupled model
+                     asy_fac_03=sw_asy_fac_03,                          & ! WRF-CMAQ coupled model
+                     asy_fac_04=sw_asy_fac_04,                          & ! WRF-CMAQ coupled model
+                     asy_fac_05=sw_asy_fac_05,                          & ! WRF-CMAQ coupled model
+                     ssa_01=sw_ssa_01,                                  & ! WRF-CMAQ coupled model
+                     ssa_02=sw_ssa_02,                                  & ! WRF-CMAQ coupled model
+                     ssa_03=sw_ssa_03,                                  & ! WRF-CMAQ coupled model
+                     ssa_04=sw_ssa_04,                                  & ! WRF-CMAQ coupled model
+                     ssa_05=sw_ssa_05,                                  & ! WRF-CMAQ coupled model
+                     sw_zbbcddir=sw_zbbcddir,                           & ! WRF-CMAQ coupled model
+                     sw_dirdflux=sw_dirdflux,                           & ! WRF-CMAQ coupled model
+                     sw_difdflux=sw_difdflux                            & ! WRF-CMAQ coupled model
+                    ,lb_mode=2                                          &
+                                                                        )
+             DO j=jts,jte
+             DO k=kts,kte
+             DO i=its,ite
+                RTHRATEN(I,K,J)=RTHRATEN(I,K,J)+RTHRATENSW(I,K,J)
+             ENDDO
+             ENDDO
+             ENDDO
+!NUWRF JJS 20090623  vvvvv
+     IF (sw_physics .eq. goddardswscheme) THEN
+          IF ( PRESENT (tswdn) ) THEN
+        DO j=jts,jte
+        DO i=its,ite
+           tswdn(i,j) = erbe_out(i,j,5)    ! TOA SW downwelling flux [W/m2]
+           tswup(i,j) = erbe_out(i,j,6)    ! TOA SW upwelling flux [W/m2]
+           sswdn(i,j) = erbe_out(i,j,7)    ! surface SW downwelling flux [W/m2]
+           sswup(i,j) = erbe_out(i,j,8)    ! surface SW upwelling flux [W/m2]
+        ENDDO
+        ENDDO
+          ENDIF
+     ENDIF
+!NUWRF JJS 20090623  ^^^^^
+
+     IF (sw_physics .gt. 0 .and. .not.gfdl_sw .and. .not.flg_sw) THEN
+        DO j=jts,jte
+        DO k=kts,kte
+        DO i=its,ite
+           RTHRATENSW(I,K,J)=RTHRATEN(I,K,J)-RTHRATENLW(I,K,J)
+        ENDDO
+        ENDDO
+        ENDDO
+
+        DO j=jts,jte
+        DO i=its,ite
+           SWDOWN(I,J)=GSW(I,J)/(1.-ALBEDO(I,J))
+        ENDDO
+        ENDDO
+     ENDIF
+
+! jararias, 14/08/2013
+     ! surface direct and diffuse SW fluxes computation. Only for schemes other than RRTMG and Goddard
+     ! Backup method in case sw scheme in use does not provide surface SW direct and diffuse irradiances
+     IF ((sw_physics .NE. RRTMG_SWSCHEME) &
+#if( BUILD_RRTMG_FAST == 1)
+           .AND. (sw_physics .NE. RRTMG_SWSCHEME_FAST) &
+#endif
+           .AND. (sw_physics .NE. FLGSWSCHEME) .AND. (sw_physics .NE. CAMSWSCHEME) &  ! amontornes-bcodina (2014-04-20)
+#if( BUILD_RRTMK == 1)
+           .AND. (sw_physics .NE. RRTMK_SWSCHEME) &
+#endif
+           .AND. (sw_physics .ne. GODDARDSWSCHEME)) THEN
+        DO j=jts,jte
+           DO i=its,ite
+              IF (coszen(i,j).GT.1e-3) THEN
+                 ioh=solcon*coszen(i,j) ! TOA irradiance
+                 kt=swdown(i,j)/max(ioh,1e-3) ! clearness index
+                 ! Optical air mass: Rigollier et al. (2000) doi:
+                 ! 10.1016/S0038-092X(99)00055-9
+                 airmass=exp(-ht(i,j)/8434.5)/(coszen(i,j)+ &
+                        0.50572*(asin(coszen(i,j))*57.295779513082323+6.07995)**(-1.6364))
+                 ! kt correction for air-mass at large sza: Perez et al. (1990)
+                 ! doi: 10.1016/0038-092X(90)90036-C
+                 kt=kt/(0.1+1.031*exp(-1.4/(0.9+(9.4/max(airmass,1e-3)))))
+                 ! Diffuse fraction: Ruiz-Arias et al. (2010) (Eq 33) doi:
+                 ! 10.1016/j.enconman.2009.11.024
+                 kd=0.952-1.041*exp(-exp(2.300-4.702*kt))
+                 swddif(i,j)=kd*swdown(i,j)
+                 swddir(i,j)=(1.-kd)*swdown(i,j)
+                 swddni(i,j)=swddir(i,j)/max(coszen(i,j),1e-4)
+              ENDIF
+           ENDDO
+        ENDDO
+     ENDIF
+
+     IF ( PRESENT( diffuse_frac ) ) THEN 
+         DO j=jts,jte
+         DO i=its,ite
+           if (swdown(i,j).gt.0.001) then
+              diffuse_frac(i,j) = swddif(i,j)/swdown(i,j)
+              diffuse_frac(i,j) = min(diffuse_frac(i,j),1.0)
+           else
+              diffuse_frac(i,j) = 0.
+           endif
+         ENDDO
+         ENDDO
+     ENDIF
+
+      ! jararias, aug 2013, updated 2013/11
+      ! parameters update for SW surface fluxes interpolation
+      IF (swint_opt.EQ.1) THEN
+         ! interpolation applies on all-sky fluxes (swddir, swdown)
+         CALL update_swinterp_parameters(ims,ime,jms,jme,its,ite,jts,jte,   &
+                                         coszen,coszen_loc,swddir,swdown,   &
+                                         swddir_ref,bb,Bx,swdown_ref,gg,Gx, &
+                                         coszen_ref                         )
+      ENDIF
+
+     ENDDO
+     !$OMP END PARALLEL DO
+   ENDIF
 
    IF ( associated(tauaer_sw) ) deallocate(tauaer_sw)
    IF ( associated(ssaaer_sw) ) deallocate(ssaaer_sw)

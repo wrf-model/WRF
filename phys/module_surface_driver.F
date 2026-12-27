@@ -1597,7 +1597,8 @@ CONTAINS
 
   
 !$OMP PARALLEL DO &
-!$OMP PRIVATE (ij, i, j, k)
+!$OMP PRIVATE (ij, i, j, k) &
+!$OMP SCHEDULE ( runtime )
   DO ij = 1,num_tiles
     DO j = j_start(ij),j_end(ij)
       DO k = kms,kme
@@ -1621,7 +1622,8 @@ CONTAINS
 
   IF ( PRESENT( rainncv ) .AND. PRESENT( rainbl ) ) THEN
     !$OMP PARALLEL DO   &
-    !$OMP PRIVATE ( ij, i, j, k )
+    !$OMP PRIVATE ( ij, i, j, k ) &
+    !$OMP SCHEDULE ( runtime )
     DO ij = 1 , num_tiles
       DO j=j_start(ij),j_end(ij)
       DO i=i_start(ij),i_end(ij)
@@ -1657,7 +1659,8 @@ CONTAINS
     !$OMP END PARALLEL DO
   ELSE IF ( PRESENT( rainbl ) ) THEN
     !$OMP PARALLEL DO   &
-    !$OMP PRIVATE ( ij, i, j, k )
+    !$OMP PRIVATE ( ij, i, j, k ) &
+    !$OMP SCHEDULE ( runtime )
     DO ij = 1 , num_tiles
       DO j=j_start(ij),j_end(ij)
       DO i=i_start(ij),i_end(ij)
@@ -1698,7 +1701,8 @@ CONTAINS
   IF (sst_update .EQ. 1) THEN
     CALL wrf_debug( 100, 'SST_UPDATE is on' )
     !$OMP PARALLEL DO   &
-    !$OMP PRIVATE ( ij, i, j, k )
+    !$OMP PRIVATE ( ij, i, j, k ) &
+    !$OMP SCHEDULE ( runtime )
     DO ij = 1 , num_tiles
       DO j=j_start(ij),j_end(ij)
       DO i=i_start(ij),i_end(ij)
@@ -1857,7 +1861,8 @@ CONTAINS
 ! Calculate skin sst based on Zeng and Beljaars (2005)
       CALL wrf_debug( 100, 'in SST_SKIN_UPDATE' )
       !$OMP PARALLEL DO   &
-      !$OMP PRIVATE ( ij, i, j, k )
+      !$OMP PRIVATE ( ij, i, j, k ) &
+      !$OMP SCHEDULE ( runtime )
       DO ij = 1 , num_tiles
         DO j=j_start(ij),j_end(ij)
           DO i=i_start(ij),i_end(ij)
@@ -1982,7 +1987,8 @@ CONTAINS
 ! topographic slope effects modify SWDOWN and GSW here
     IF (slope_rad .EQ. 1) THEN
     !$OMP PARALLEL DO   &
-    !$OMP PRIVATE ( ij, i, j, k )
+    !$OMP PRIVATE ( ij, i, j, k ) &
+    !$OMP SCHEDULE ( runtime )
     DO ij = 1 , num_tiles
            CALL TOPO_RAD_ADJ_DRVR (XLAT,XLONG,COSZEN,             &
                     shadowmask,diffuse_frac,                      &
@@ -2040,7 +2046,8 @@ CONTAINS
 
 
      !$OMP PARALLEL DO   &
-     !$OMP PRIVATE ( ij, i, j, k )
+     !$OMP PRIVATE ( ij, i, j, k ) &
+     !$OMP SCHEDULE ( runtime )
      DO ij = 1 , num_tiles
        DO j=j_start(ij),j_end(ij)
        DO i=i_start(ij),i_end(ij)
@@ -2060,7 +2067,8 @@ CONTAINS
      !$OMP END PARALLEL DO
 
      !$OMP PARALLEL DO   &
-     !$OMP PRIVATE ( ij, i, j, k )
+     !$OMP PRIVATE ( ij, i, j, k ) &
+     !$OMP SCHEDULE ( runtime )
      DO ij = 1 , num_tiles
      sfclay_select: SELECT CASE(sf_sfclay_physics)
 
@@ -2621,7 +2629,8 @@ CONTAINS
 
      IF (ISFFLX.EQ.0 ) GOTO 430
      !$OMP PARALLEL DO   &
-     !$OMP PRIVATE ( ij, i, j, k ) firstprivate(frpcpn)
+     !$OMP PRIVATE ( ij, i, j, k ) firstprivate(frpcpn) &
+     !$OMP SCHEDULE ( runtime )
      DO ij = 1 , num_tiles
 
      sfc_select: SELECT CASE(sf_surface_physics)
@@ -4487,7 +4496,8 @@ CONTAINS
 ! simple ocean mixed layer model based Pollard, Rhines and Thompson (1973)
      CALL wrf_debug( 100, 'Call OCEANML' )
      !$OMP PARALLEL DO   &
-     !$OMP PRIVATE ( ij )
+     !$OMP PRIVATE ( ij ) &
+     !$OMP SCHEDULE ( runtime )
      DO ij = 1 , num_tiles
         CALL ocean_driver(tml,t0ml,hml,h0ml,huml,hvml,ust,u_phy,v_phy, &
                      tmoml,f,g,oml_gamma,                         &
@@ -4546,7 +4556,8 @@ CONTAINS
 
      IF ( PRESENT( rainbl ) ) THEN
        !$OMP PARALLEL DO   &
-       !$OMP PRIVATE ( ij, i, j, k )
+       !$OMP PRIVATE ( ij, i, j, k ) &
+       !$OMP SCHEDULE ( runtime )
        DO ij = 1 , num_tiles
          DO j=j_start(ij),j_end(ij)
          DO i=i_start(ij),i_end(ij)
@@ -4562,7 +4573,8 @@ CONTAINS
 !          because calculation is based on surface flux only
 !     Problems occurred in transition periods and weak winds and vegetation source
        !$OMP PARALLEL DO   &
-       !$OMP PRIVATE ( ij, i, j, k )
+       !$OMP PRIVATE ( ij, i, j, k ) &
+       !$OMP SCHEDULE ( runtime )
        DO ij = 1 , num_tiles
          DO j=j_start(ij),j_end(ij)
          DO i=i_start(ij),i_end(ij)
@@ -4579,7 +4591,8 @@ CONTAINS
        IF (slope_rad .EQ. 1) THEN
 
        !$OMP PARALLEL DO   &
-       !$OMP PRIVATE ( ij, i, j, k )
+       !$OMP PRIVATE ( ij, i, j, k ) &
+       !$OMP SCHEDULE ( runtime )
        DO ij = 1 , num_tiles
          DO j=j_start(ij),j_end(ij)
          DO i=i_start(ij),i_end(ij)
@@ -4603,7 +4616,8 @@ CONTAINS
        call cal_mon_day(julday, julyr, jmonth, jday)
        ihour = (jmonth - 1) * 24 + MOD(INT(gmt + xtime / 60.0), 24)
        !$OMP PARALLEL DO   &
-       !$OMP PRIVATE ( ij, i, j, k )
+       !$OMP PRIVATE ( ij, i, j, k ) &
+       !$OMP SCHEDULE ( runtime )
        DO ij = 1, num_tiles
          DO j = j_start(ij), j_end(ij)
          DO i = i_start(ij), i_end(ij)

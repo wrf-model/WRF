@@ -10028,6 +10028,15 @@ use module_ra_rrtmg_lw, only : inirad, o3data, relcalc, reicalc, retab
 !                               new_RandomNumberSequence, getRandomReal
 use module_ra_rrtmg_sw_cmaq
 
+! ---- SW column load balancing across MPI ranks  ----
+! lb_in/lb_out: inputs/outputs of mcica_subcol_sw + rrtmg_sw per memory-patch column slot
+! slot = (j-lb_j0)*lb_ni + (i-lb_i0) + 1; lb_day: slot holds a daylit column of the current radiation call
+   INTEGER, PARAMETER :: lb_nsc = 18                  ! scalars at the start of an input record
+   INTEGER, SAVE :: lb_i0 = 0, lb_j0 = 0, lb_ni = 0, lb_nslot = 0, lb_kts = 1, lb_kte = 1
+   INTEGER, SAVE :: lb_nin = 0, lb_nout = 0
+   REAL, ALLOCATABLE, SAVE :: lb_in(:,:), lb_out(:,:)
+   LOGICAL, ALLOCATABLE, SAVE :: lb_day(:)
+
 CONTAINS
 
 !------------------------------------------------------------------
@@ -10097,6 +10106,7 @@ CONTAINS
                        ,sw_zbbcddir                               & ! WRF-CMAQ twoway coupled model
                        ,sw_dirdflux                               & ! WRF-CMAQ twoway coupled model
                        ,sw_difdflux                               & ! WRF-CMAQ twoway coupled model
+                       ,lb_mode                                   &
                        )
 !------------------------------------------------------------------
    USE MODULE_RA_CLWRF_SUPPORT, ONLY : read_CAMgases
@@ -10524,6 +10534,11 @@ CONTAINS
 
     CHARACTER(LEN=256) :: message
     LOGICAL, EXTERNAL :: wrf_dm_on_monitor
+    INTEGER, OPTIONAL, INTENT(IN) :: lb_mode   ! 0 normal, 1 pack daylit columns, 2 unpack
+    INTEGER :: lb_m, lb_slot, lb_p
+
+    lb_m = 0
+    IF ( PRESENT(lb_mode) ) lb_m = lb_mode
 
 !------------------------------------------------------------------
 #if ( WRF_CHEM == 1 )
@@ -10590,6 +10605,8 @@ CONTAINS
          if (coszrs.le.0.0) dorrsw = .false.
 ! Perform shortwave calculation if sun above horizon
          if (dorrsw) then
+         lb_slot = (j-lb_j0)*lb_ni + (i-lb_i0) + 1
+         IF ( lb_m .NE. 2 ) THEN   ! lb_m = 2 takes the outputs from lb_out below
 
          do k=kts,kte+1
             Pw1D(K) = p8w(I,K,J)/100.
@@ -11217,6 +11234,54 @@ CONTAINS
             fsfcld(nb,ncol,kte+1) = 0.
          enddo
 
+         IF ( lb_m .EQ. 1 ) THEN   ! store the inputs of mcica_subcol_sw + rrtmg_sw
+            lb_in(1,lb_slot) = REAL(icld)
+            lb_in(2,lb_slot) = REAL(idcor)
+            lb_in(3,lb_slot) = REAL(juldat)
+            lb_in(4,lb_slot) = REAL(inflgsw)
+            lb_in(5,lb_slot) = REAL(iceflgsw)
+            lb_in(6,lb_slot) = REAL(liqflgsw)
+            lb_in(7,lb_slot) = tsfc(1)
+            lb_in(8,lb_slot) = asdir(1)
+            lb_in(9,lb_slot) = asdif(1)
+            lb_in(10,lb_slot) = aldir(1)
+            lb_in(11,lb_slot) = aldif(1)
+            lb_in(12,lb_slot) = coszen(1)
+            lb_in(13,lb_slot) = scon
+            lb_in(14,lb_slot) = XLAT(i,j)
+            lb_in(15,lb_slot) = REAL(aer_opt)
+            lb_in(16,lb_slot) = REAL(calc_clean_atm_diag)
+            lb_in(17,lb_slot) = REAL(dyofyr)
+            lb_in(18,lb_slot) = adjes
+            lb_p = lb_nsc
+            DO k = kts, kte+1
+               lb_in(lb_p+1,lb_slot) = play(1,k)
+               lb_in(lb_p+2,lb_slot) = tlay(1,k)
+               lb_in(lb_p+3,lb_slot) = h2ovmr(1,k)
+               lb_in(lb_p+4,lb_slot) = o3vmr(1,k)
+               lb_in(lb_p+5,lb_slot) = co2vmr(1,k)
+               lb_in(lb_p+6,lb_slot) = ch4vmr(1,k)
+               lb_in(lb_p+7,lb_slot) = n2ovmr(1,k)
+               lb_in(lb_p+8,lb_slot) = o2vmr(1,k)
+               lb_in(lb_p+9,lb_slot) = cldfrac(1,k)
+               lb_in(lb_p+10,lb_slot) = ciwpth(1,k)
+               lb_in(lb_p+11,lb_slot) = clwpth(1,k)
+               lb_in(lb_p+12,lb_slot) = cswpth(1,k)
+               lb_in(lb_p+13,lb_slot) = rei(1,k)
+               lb_in(lb_p+14,lb_slot) = rel(1,k)
+               lb_in(lb_p+15,lb_slot) = res(1,k)
+               lb_in(lb_p+16,lb_slot) = hgt(1,k)
+               lb_p = lb_p + 16
+            ENDDO
+            DO k = kts, kte+2
+               lb_in(lb_p+1,lb_slot) = plev(1,k)
+               lb_in(lb_p+2,lb_slot) = tlev(1,k)
+               lb_p = lb_p + 2
+            ENDDO
+            lb_day(lb_slot) = .TRUE.
+            CYCLE i_loop
+         ENDIF
+
          iplon = 1
          irng = 0
          permuteseed = 1
@@ -11482,6 +11547,36 @@ CONTAINS
              ,loc_sw_dirdflux                      &  ! WRF-CMAQ twoway coupled model
              ,loc_sw_difdflux                      &  ! WRF-CMAQ twoway coupled model
                                                    )
+         ELSE   ! lb_m == 2 : outputs of this column were computed by rrtmg_sw_lb_run
+            ncol = 1
+            lb_p = 0
+            DO k = kts, kte+2
+               swuflx(1,k) = lb_out(lb_p+1,lb_slot)
+               swdflx(1,k) = lb_out(lb_p+2,lb_slot)
+               swuflxc(1,k) = lb_out(lb_p+3,lb_slot)
+               swdflxc(1,k) = lb_out(lb_p+4,lb_slot)
+               lb_p = lb_p + 4
+            ENDDO
+            DO k = kts, kte
+               swhr(1,k) = lb_out(lb_p+1,lb_slot)
+               swhrc(1,k) = lb_out(lb_p+2,lb_slot)
+               lb_p = lb_p + 2
+            ENDDO
+            swuflxcln(1,1) = lb_out(lb_p+1,lb_slot)
+            swuflxcln(1,kte+2) = lb_out(lb_p+2,lb_slot)
+            swdflxcln(1,1) = lb_out(lb_p+3,lb_slot)
+            swdflxcln(1,kte+2) = lb_out(lb_p+4,lb_slot)
+            sibvisdir(1,1) = lb_out(lb_p+5,lb_slot)
+            sibvisdif(1,1) = lb_out(lb_p+6,lb_slot)
+            sibnirdir(1,1) = lb_out(lb_p+7,lb_slot)
+            sibnirdif(1,1) = lb_out(lb_p+8,lb_slot)
+            swdkdir(1,1) = lb_out(lb_p+9,lb_slot)
+            swdkdif(1,1) = lb_out(lb_p+10,lb_slot)
+            swdkdirc(1,1) = lb_out(lb_p+11,lb_slot)
+            loc_sw_zbbcddir = lb_out(lb_p+12,lb_slot)
+            loc_sw_dirdflux = lb_out(lb_p+13,lb_slot)
+            loc_sw_difdflux = lb_out(lb_p+14,lb_slot)
+         ENDIF
 
          ! WRF-CMAQ twoway coupled model
          if (present(sw_zbbcddir)) then
@@ -11606,6 +11701,285 @@ CONTAINS
    END SUBROUTINE RRTMG_SWRAD
 
  
+!====================================================================
+! SW column load balancing across MPI ranks
+!====================================================================
+   SUBROUTINE rrtmg_sw_lb_begin(ims,ime,jms,jme,kts,kte)
+   IMPLICIT NONE
+   INTEGER, INTENT(IN) :: ims,ime,jms,jme,kts,kte
+   INTEGER :: nslot, nlay, nin, nout
+   nlay  = kte - kts + 2
+   nin   = lb_nsc + 16*nlay + 2*(nlay+1)
+   nout  = 4*(nlay+1) + 2*(kte-kts+1) + 14
+   nslot = (ime-ims+1)*(jme-jms+1)
+   IF ( nslot /= lb_nslot .OR. nin /= lb_nin .OR. nout /= lb_nout ) THEN
+      IF ( ALLOCATED(lb_in) ) DEALLOCATE(lb_in, lb_out, lb_day)
+      ALLOCATE(lb_in(nin,nslot), lb_out(nout,nslot), lb_day(nslot))
+   ENDIF
+   lb_i0 = ims ; lb_j0 = jms ; lb_ni = ime-ims+1 ; lb_nslot = nslot
+   lb_kts = kts ; lb_kte = kte ; lb_nin = nin ; lb_nout = nout
+   lb_day(:) = .FALSE.
+   END SUBROUTINE rrtmg_sw_lb_begin
+
+!--------------------------------------------------------------------
+! Compute all daylit columns stored by RRTMG_SWRAD(lb_mode=1); with balance, move surplus columns from ranks above
+! the mean daylit-column count to ranks below it first (deterministic greedy plan, same on all ranks).
+   SUBROUTINE rrtmg_sw_lb_run(nthreads, balance)
+   IMPLICIT NONE
+#if ( defined( DM_PARALLEL ) && ! defined( STUBMPI ) )
+   INCLUDE 'mpif.h'
+#endif
+   INTEGER, INTENT(IN) :: nthreads
+   LOGICAL, INTENT(IN) :: balance
+   INTEGER, ALLOCATABLE :: idx(:), cnt(:), tgt(:), sur(:), def(:), scnt(:), rcnt(:), sdsp(:), rdsp(:)
+   REAL, ALLOCATABLE :: sbuf(:,:), rbuf(:,:), rout(:,:), sout(:,:)
+   INTEGER :: nloc, nsend, nkeep, nrecv, nproc, me, comm, ierr, r, a, ntot, c, s, ir, iq, rtype
+   CHARACTER(LEN=160) :: msg
+   INTEGER, SAVE :: ncall = 0
+
+   nloc = COUNT(lb_day)
+   ALLOCATE(idx(MAX(nloc,1)))
+   c = 0
+   DO s = 1, lb_nslot
+      IF ( lb_day(s) ) THEN
+         c = c + 1
+         idx(c) = s
+      ENDIF
+   ENDDO
+   nproc = 1
+   me = 0
+#if ( defined( DM_PARALLEL ) && ! defined( STUBMPI ) )
+   IF ( balance ) THEN
+      CALL wrf_get_dm_communicator(comm)
+      CALL MPI_Comm_size(comm, nproc, ierr)
+      CALL MPI_Comm_rank(comm, me, ierr)
+#if ( RWORDSIZE == 8 )
+      rtype = MPI_DOUBLE_PRECISION
+#else
+      rtype = MPI_REAL
+#endif
+   ENDIF
+#endif
+   ALLOCATE(cnt(0:nproc-1), tgt(0:nproc-1), sur(0:nproc-1), def(0:nproc-1), &
+            scnt(0:nproc-1), rcnt(0:nproc-1), sdsp(0:nproc-1), rdsp(0:nproc-1))
+   cnt(:) = 0
+   cnt(me) = nloc
+#if ( defined( DM_PARALLEL ) && ! defined( STUBMPI ) )
+   IF ( nproc > 1 ) CALL MPI_Allgather(nloc, 1, MPI_INTEGER, cnt, 1, MPI_INTEGER, comm, ierr)
+#endif
+   ntot = SUM(cnt)
+   DO r = 0, nproc-1
+      tgt(r) = ntot / nproc
+      IF ( r < MOD(ntot, nproc) ) tgt(r) = tgt(r) + 1
+   ENDDO
+   sur(:) = MAX(cnt(:) - tgt(:), 0)
+   def(:) = MAX(tgt(:) - cnt(:), 0)
+   scnt(:) = 0
+   rcnt(:) = 0
+   ir = 0
+   iq = 0
+   DO WHILE ( ir < nproc .AND. iq < nproc )
+      IF ( sur(ir) == 0 ) THEN
+         ir = ir + 1
+      ELSE IF ( def(iq) == 0 ) THEN
+         iq = iq + 1
+      ELSE
+         a = MIN(sur(ir), def(iq))
+         IF ( ir == me ) scnt(iq) = scnt(iq) + a
+         IF ( iq == me ) rcnt(ir) = rcnt(ir) + a
+         sur(ir) = sur(ir) - a
+         def(iq) = def(iq) - a
+      ENDIF
+   ENDDO
+   nsend = SUM(scnt)
+   nrecv = SUM(rcnt)
+   nkeep = nloc - nsend
+   ALLOCATE(sbuf(lb_nin,MAX(nsend,1)), rbuf(lb_nin,MAX(nrecv,1)), rout(lb_nout,MAX(nrecv,1)), sout(lb_nout,MAX(nsend,1)))
+   DO c = 1, nsend
+      sbuf(:,c) = lb_in(:,idx(nkeep+c))
+   ENDDO
+#if ( defined( DM_PARALLEL ) && ! defined( STUBMPI ) )
+   IF ( nproc > 1 ) THEN
+      sdsp(0) = 0
+      rdsp(0) = 0
+      DO r = 1, nproc-1
+         sdsp(r) = sdsp(r-1) + scnt(r-1)*lb_nin
+         rdsp(r) = rdsp(r-1) + rcnt(r-1)*lb_nin
+      ENDDO
+      CALL MPI_Alltoallv(sbuf, scnt*lb_nin, sdsp, rtype, rbuf, rcnt*lb_nin, rdsp, rtype, comm, ierr)
+   ENDIF
+#endif
+   !$OMP PARALLEL DO PRIVATE ( c ) SCHEDULE ( DYNAMIC, 2 ) NUM_THREADS ( nthreads )
+   DO c = 1, nkeep + nrecv
+      IF ( c <= nkeep ) THEN
+         CALL rrtmg_sw_lb_column(lb_in(:,idx(c)), lb_out(:,idx(c)))
+      ELSE
+         CALL rrtmg_sw_lb_column(rbuf(:,c-nkeep), rout(:,c-nkeep))
+      ENDIF
+   ENDDO
+   !$OMP END PARALLEL DO
+#if ( defined( DM_PARALLEL ) && ! defined( STUBMPI ) )
+   IF ( nproc > 1 ) THEN
+      sdsp(0) = 0
+      rdsp(0) = 0
+      DO r = 1, nproc-1
+         sdsp(r) = sdsp(r-1) + scnt(r-1)*lb_nout
+         rdsp(r) = rdsp(r-1) + rcnt(r-1)*lb_nout
+      ENDDO
+      CALL MPI_Alltoallv(rout, rcnt*lb_nout, rdsp, rtype, sout, scnt*lb_nout, sdsp, rtype, comm, ierr)
+   ENDIF
+#endif
+   DO c = 1, nsend
+      lb_out(:,idx(nkeep+c)) = sout(:,c)
+   ENDDO
+   ncall = ncall + 1
+   IF ( ncall <= 2 .OR. MOD(ncall, 12) == 0 ) THEN
+      WRITE (msg, '(A,I5,A,I7,A,I7,A,I6,A,I6,A,I8,A,I8)') 'rrtmg_sw_lb call ', ncall, ': daylit local ', nloc, &
+            ' target ', tgt(me), ' sent ', nsend, ' received ', nrecv, ' total ', ntot, ' max ', MAXVAL(cnt)
+      CALL wrf_debug(0, TRIM(msg))
+   ENDIF
+   DEALLOCATE(idx, cnt, tgt, sur, def, scnt, rcnt, sdsp, rdsp, sbuf, rbuf, rout, sout)
+   END SUBROUTINE rrtmg_sw_lb_run
+
+!--------------------------------------------------------------------
+! One daylit column: the mcica_subcol_sw + rrtmg_sw part of RRTMG_SWRAD from a stored input record.
+! Constant cloud/aerosol optical-property inputs are set as RRTMG_SWRAD sets them (inflgsw > 0, no aerosols).
+   SUBROUTINE rrtmg_sw_lb_column(cin, cout)
+   IMPLICIT NONE
+   REAL, INTENT(IN)  :: cin(:)
+   REAL, INTENT(OUT) :: cout(:)
+   real, dimension( 1, lb_kts:lb_kte+2 ) :: plev, tlev, swuflx, swdflx, swuflxc, swdflxc, swuflxcln, swdflxcln, &
+                                            sibvisdir, sibvisdif, sibnirdir, sibnirdif, swdkdir, swdkdif, swdkdirc
+   real, dimension( 1, lb_kts:lb_kte+1 ) :: play, tlay, h2ovmr, o3vmr, co2vmr, ch4vmr, n2ovmr, o2vmr, &
+                                            cldfrac, ciwpth, clwpth, cswpth, rei, rel, res, hgt, &
+                                            relqmcl, reicmcl, resnmcl, swhr, swhrc
+   real, dimension( nbndsw, 1, lb_kts:lb_kte+1 ) :: taucld, ssacld, asmcld, fsfcld
+   real, dimension( ngptsw, 1, lb_kts:lb_kte+1 ) :: cldfmcl, clwpmcl, ciwpmcl, cswpmcl, taucmcl, ssacmcl, asmcmcl, fsfcmcl
+   real, dimension( 1, lb_kts:lb_kte+1, nbndsw ) :: tauaer, ssaaer, asmaer
+   real, dimension( 1, lb_kts:lb_kte+1, naerec ) :: ecaer
+   real, dimension( 1 ) :: tsfc, asdir, asdif, aldir, aldif, coszen
+   real :: scon, adjes, lat, loc_sw_zbbcddir, loc_sw_dirdflux, loc_sw_difdflux
+   integer :: ncol, nlay, icld, idcor, juldat, inflgsw, iceflgsw, liqflgsw, aer_opt, calc_clean_atm_diag, dyofyr
+   integer :: iplon, irng, permuteseed, kts, kte, k, nb, na, p
+
+   kts = lb_kts
+   kte = lb_kte
+   ncol = 1
+   nlay = (kte - kts + 1) + 1
+   icld     = NINT(cin(1))
+   idcor    = NINT(cin(2))
+   juldat   = NINT(cin(3))
+   inflgsw  = NINT(cin(4))
+   iceflgsw = NINT(cin(5))
+   liqflgsw = NINT(cin(6))
+   tsfc(1)  = cin(7)
+   asdir(1) = cin(8)
+   asdif(1) = cin(9)
+   aldir(1) = cin(10)
+   aldif(1) = cin(11)
+   coszen(1) = cin(12)
+   scon     = cin(13)
+   lat      = cin(14)
+   aer_opt  = NINT(cin(15))
+   calc_clean_atm_diag = NINT(cin(16))
+   dyofyr   = NINT(cin(17))
+   adjes    = cin(18)
+   p = lb_nsc
+   DO k = kts, kte+1
+         play(1,k) = cin(p+1)
+         tlay(1,k) = cin(p+2)
+         h2ovmr(1,k) = cin(p+3)
+         o3vmr(1,k) = cin(p+4)
+         co2vmr(1,k) = cin(p+5)
+         ch4vmr(1,k) = cin(p+6)
+         n2ovmr(1,k) = cin(p+7)
+         o2vmr(1,k) = cin(p+8)
+         cldfrac(1,k) = cin(p+9)
+         ciwpth(1,k) = cin(p+10)
+         clwpth(1,k) = cin(p+11)
+         cswpth(1,k) = cin(p+12)
+         rei(1,k) = cin(p+13)
+         rel(1,k) = cin(p+14)
+         res(1,k) = cin(p+15)
+         hgt(1,k) = cin(p+16)
+         p = p + 16
+   ENDDO
+   DO k = kts, kte+2
+      plev(1,k) = cin(p+1)
+      tlev(1,k) = cin(p+2)
+      p = p + 2
+   ENDDO
+   DO k = kts, kte+1
+      DO nb = 1, nbndsw
+         taucld(nb,1,k) = 0.0
+         ssacld(nb,1,k) = 1.0
+         asmcld(nb,1,k) = 0.0
+         fsfcld(nb,1,k) = 0.0
+         tauaer(1,k,nb) = 0.
+         ssaaer(1,k,nb) = 1.
+         asmaer(1,k,nb) = 0.
+      ENDDO
+      DO na = 1, naerec
+         ecaer(1,k,na) = 0.
+      ENDDO
+   ENDDO
+
+   iplon = 1
+   irng = 0
+   permuteseed = 1
+   call mcica_subcol_sw(iplon, ncol, nlay, icld, permuteseed, irng, play, &
+                 cldfrac, ciwpth, clwpth, cswpth, rei, rel, res, taucld, ssacld, asmcld, fsfcld, &
+                 hgt, idcor, juldat, lat, &
+                 cldfmcl, ciwpmcl, clwpmcl, cswpmcl, reicmcl, relqmcl, resnmcl, &
+                 taucmcl, ssacmcl, asmcmcl, fsfcmcl)
+   call rrtmg_sw &
+      (ncol    ,nlay    ,icld    , &
+       play    ,plev    ,tlay    ,tlev    ,tsfc   , &
+       h2ovmr , o3vmr   ,co2vmr  ,ch4vmr  ,n2ovmr ,o2vmr , &
+       asdir   ,asdif   ,aldir   ,aldif   , &
+       coszen  ,adjes   ,dyofyr  ,scon    , &
+       inflgsw ,iceflgsw,liqflgsw,cldfmcl , &
+       taucmcl ,ssacmcl ,asmcmcl ,fsfcmcl , &
+       ciwpmcl ,clwpmcl ,cswpmcl, reicmcl ,relqmcl ,resnmcl, &
+       tauaer  ,ssaaer  ,asmaer  ,ecaer   , &
+       swuflx  ,swdflx  ,swhr    ,swuflxc ,swdflxc ,swhrc, swuflxcln, swdflxcln, aer_opt, &
+       sibvisdir, sibvisdif, sibnirdir, sibnirdif,         &
+       swdkdir, swdkdif,                     &
+       swdkdirc                              &
+       ,calc_clean_atm_diag                 &
+       ,loc_sw_zbbcddir                      &
+       ,loc_sw_dirdflux                      &
+       ,loc_sw_difdflux                      &
+                                             )
+   p = 0
+   DO k = kts, kte+2
+         cout(p+1) = swuflx(1,k)
+         cout(p+2) = swdflx(1,k)
+         cout(p+3) = swuflxc(1,k)
+         cout(p+4) = swdflxc(1,k)
+         p = p + 4
+   ENDDO
+   DO k = kts, kte
+      cout(p+1) = swhr(1,k)
+      cout(p+2) = swhrc(1,k)
+      p = p + 2
+   ENDDO
+      cout(p+1) = swuflxcln(1,1)
+      cout(p+2) = swuflxcln(1,kte+2)
+      cout(p+3) = swdflxcln(1,1)
+      cout(p+4) = swdflxcln(1,kte+2)
+      cout(p+5) = sibvisdir(1,1)
+      cout(p+6) = sibvisdif(1,1)
+      cout(p+7) = sibnirdir(1,1)
+      cout(p+8) = sibnirdif(1,1)
+      cout(p+9) = swdkdir(1,1)
+      cout(p+10) = swdkdif(1,1)
+      cout(p+11) = swdkdirc(1,1)
+      cout(p+12) = loc_sw_zbbcddir
+      cout(p+13) = loc_sw_dirdflux
+      cout(p+14) = loc_sw_difdflux
+   END SUBROUTINE rrtmg_sw_lb_column
+
 !====================================================================
    SUBROUTINE rrtmg_swinit(                                         &
                        allowed_to_read ,                            &

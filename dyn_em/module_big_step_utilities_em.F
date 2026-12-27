@@ -1418,7 +1418,7 @@ SUBROUTINE rhs_ph( ph_tend, u, v, ww,               &
 
    INTEGER :: advective_order
 
-   LOGICAL :: specified
+   LOGICAL :: specified, specified_x
 
 !<DESCRIPTION>
 !
@@ -1431,6 +1431,10 @@ SUBROUTINE rhs_ph( ph_tend, u, v, ww,               &
 
    specified = .false.
    if(config_flags%specified .or. config_flags%nested) specified = .true.
+
+!  specified west-east boundaries do not exist in a channel (periodic_x)
+
+   specified_x = specified .and. .not. config_flags%periodic_x
 
    advective_order = config_flags%h_sca_adv_order
 
@@ -1557,8 +1561,8 @@ SUBROUTINE rhs_ph( ph_tend, u, v, ww,               &
    itf=MIN(ite,ide-1)
    jtf=MIN(jte,jde-1)
 
-   IF ( (config_flags%open_xs .or. specified) .and. its == ids ) i_start = its+1
-   IF ( (config_flags%open_xe .or. specified) .and. ite == ide ) itf = ite-2
+   IF ( (config_flags%open_xs .or. specified_x) .and. its == ids ) i_start = its+1
+   IF ( (config_flags%open_xe .or. specified_x) .and. ite == ide ) itf = ite-2
 
    DO j = j_start, jtf
 
@@ -1682,8 +1686,8 @@ SUBROUTINE rhs_ph( ph_tend, u, v, ww,               &
    itf=MIN(ite,ide-1)
    jtf=MIN(jte,jde-1)
 
-   IF ( (config_flags%open_xs) .and. its == ids ) i_start = its+2
-   IF ( (config_flags%open_xe) .and. ite == ide ) itf = ite-3
+   IF ( (config_flags%open_xs .or. specified_x) .and. its == ids ) i_start = its+2
+   IF ( (config_flags%open_xe .or. specified_x) .and. ite == ide ) itf = ite-3
 
    DO j = j_start, jtf
 
@@ -1714,7 +1718,7 @@ SUBROUTINE rhs_ph( ph_tend, u, v, ww,               &
 
 !  pick up near boundary rows using 2nd order stencil for open and specified conditions
 
-   IF ( (config_flags%open_xs .or. specified) .and. its <= ids+1 ) THEN
+   IF ( (config_flags%open_xs .or. specified_x) .and. its <= ids+1 ) THEN
 
      i = ids + 1
 
@@ -1739,7 +1743,7 @@ SUBROUTINE rhs_ph( ph_tend, u, v, ww,               &
 
    END IF
 
-   IF ( (config_flags%open_xe .or. specified) .and. ite >= ide-2 ) THEN
+   IF ( (config_flags%open_xe .or. specified_x) .and. ite >= ide-2 ) THEN
 
      i = ide-2
      DO j = j_start, jtf
@@ -1934,8 +1938,8 @@ SUBROUTINE rhs_ph( ph_tend, u, v, ww,               &
    itf=MIN(ite,ide-1)
    jtf=MIN(jte,jde-1)
 
-   IF (config_flags%open_xs .or. specified ) i_start = max(its,ids+3)
-   IF (config_flags%open_xe .or. specified ) itf     = min(itf,ide-4)
+   IF (config_flags%open_xs .or. specified_x ) i_start = max(its,ids+3)
+   IF (config_flags%open_xe .or. specified_x ) itf     = min(itf,ide-4)
 
    DO j = j_start, jtf
 
@@ -1970,7 +1974,7 @@ SUBROUTINE rhs_ph( ph_tend, u, v, ww,               &
 
 !  4th order stencil two in from the boundary for open and specified conditions
 
-   IF ( (config_flags%open_xs) .and. its <= ids+2 .and. ids+2 <= ite ) THEN
+   IF ( (config_flags%open_xs .or. specified_x) .and. its <= ids+2 .and. ids+2 <= ite ) THEN
      i = ids + 2
      DO j = j_start, jtf
        DO k = 2, kte-1
@@ -1994,7 +1998,7 @@ SUBROUTINE rhs_ph( ph_tend, u, v, ww,               &
      ENDDO
    END IF
 
-   IF ( (config_flags%open_xe) .and. its <= ide-3 .and. ide-3 <= ite ) THEN
+   IF ( (config_flags%open_xe .or. specified_x) .and. its <= ide-3 .and. ide-3 <= ite ) THEN
      i = ide-3
      DO j = j_start, jtf
        DO k = 2, kte-1
@@ -2020,7 +2024,7 @@ SUBROUTINE rhs_ph( ph_tend, u, v, ww,               &
 
 !  2nd order stencil for open and specified conditions one in from the boundary
 
-   IF ( (config_flags%open_xs .or. specified) .and. its <= ids+1 .and. ids+1 <= ite ) THEN
+   IF ( (config_flags%open_xs .or. specified_x) .and. its <= ids+1 .and. ids+1 <= ite ) THEN
 
      i = ids + 1
 
@@ -2045,7 +2049,7 @@ SUBROUTINE rhs_ph( ph_tend, u, v, ww,               &
 
    END IF
 
-   IF ( (config_flags%open_xe .or. specified) .and. its <= ide-2 .and. ide-2 <= ite ) THEN
+   IF ( (config_flags%open_xe .or. specified_x) .and. its <= ide-2 .and. ide-2 <= ite ) THEN
 
      i = ide-2
      DO j = j_start, jtf

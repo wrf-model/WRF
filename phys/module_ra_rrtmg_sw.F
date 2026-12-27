@@ -8190,6 +8190,8 @@
 
       implicit none
 
+      integer(kind=im), save :: sw_vec_mode = 0   ! 1 = g-point vectorized (namelist rrtmg_sw_vec)
+
       contains
 
 ! ---------------------------------------------------------------------------
@@ -8453,6 +8455,13 @@
 
 ! Top of shortwave spectral band loop, jb = 16 -> 29; ibm = 1 -> 14
 
+      if (sw_vec_mode == 1) then
+         call spcvmc_sw_vec(klev, ib1, ib2, iout, icpr, prmu0, adjflux, palbp, palbd, &
+                            pcldfmc, ptaucmc, pasycmc, pomgcmc, ptaormc, ptaua, pasya, pomga, &
+                            zsflxzen, ztaug, ztaur, repclc, &
+                            pbbfd, pbbfu, pbbcd, pbbcu, puvfd, puvcd, pnifd, pnicd, &
+                            pbbfddir, pbbcddir, puvfddir, puvcddir, pnifddir, pnicddir)
+      else
       do jb = ib1, ib2
          ibm = jb-15
          igt = ngc(ibm)
@@ -8770,8 +8779,417 @@
 
 ! End loop on jb, spectral band
       enddo                    
+      endif
 
       end subroutine spcvmc_sw
+! ---------------------------------------------------------------------------
+! g-point vectorized version of the spcvmc_sw band/g-point loop (same per-element arithmetic)
+      subroutine spcvmc_sw_vec(klev, ib1, ib2, iout, icpr, prmu0, adjflux, palbp, palbd, &
+                               pcldfmc, ptaucmc, pasycmc, pomgcmc, ptaormc, ptaua, pasya, pomga, &
+                               zsflxzen, ztaug, ztaur, repclc, &
+                               pbbfd, pbbfu, pbbcd, pbbcu, puvfd, puvcd, pnifd, pnicd, &
+                               pbbfddir, pbbcddir, puvfddir, puvcddir, pnifddir, pnicddir)
+      integer(kind=im), intent(in) :: klev, ib1, ib2, iout, icpr
+      real(kind=rb), intent(in) :: prmu0, repclc
+      real(kind=rb), intent(in) :: adjflux(:), palbp(:), palbd(:)
+      real(kind=rb), intent(in) :: pcldfmc(:,:), ptaucmc(:,:), pasycmc(:,:), pomgcmc(:,:), ptaormc(:,:)
+      real(kind=rb), intent(in) :: ptaua(:,:), pasya(:,:), pomga(:,:)
+      real(kind=rb), intent(in) :: zsflxzen(:), ztaug(:,:), ztaur(:,:)
+      real(kind=rb), intent(inout) :: pbbfd(:), pbbfu(:), pbbcd(:), pbbcu(:), puvfd(:), puvcd(:), pnifd(:), pnicd(:)
+      real(kind=rb), intent(inout) :: pbbfddir(:), pbbcddir(:), puvfddir(:), puvcddir(:), pnifddir(:), pnicddir(:)
+
+      integer(kind=im) :: nw, iw, jb, jg, ibm, igt, jk, ikl, ikp, ikx, itind
+      integer(kind=im) :: vibm(ngptsw)
+      real(kind=rb) :: zincflx(ngptsw)
+      real(kind=rb), dimension(ngptsw, klev+1) :: tauc, omcc, gcc, tauo, omco, gco, &
+            refc, refdc, trac, tradc, refo, refdo, trao, trado, ref, refd, tra, trad, &
+            dbtc, dbt, tdbtc, tdbt, tdbtcn, tdbtn, rdndc, rupc, rupdc, rdnd, rup, rupd, &
+            cd, cu, fd, fu, tdn
+      logical, dimension(ngptsw, klev) :: chkcld
+      real(kind=rb) :: ze1, tblind, zdbtmc, zdbtmo, zclear, zcloud, tauorig, zf, zwf, zreflect
+      real(kind=rb) :: dbcn, dbn
+
+! g-point -> band map, in the order of the original loop
+      nw = 0
+      do jb = ib1, ib2
+         ibm = jb-15
+         igt = ngc(ibm)
+         if (iout.gt.0.and.ibm.ge.2) nw = ngs(ibm-1)
+         do jg = 1, igt
+            nw = nw+1
+            vibm(nw) = ibm
+            zincflx(nw) = adjflux(jb) * zsflxzen(nw) * prmu0
+         enddo
+      enddo
+
+      do iw = 1, nw
+         ibm = vibm(iw)
+         tdbtc(iw,1) = 1.0_rb
+         tdbtcn(iw,1) = 1.0_rb
+         dbtc(iw,klev+1) = 0.0_rb
+         trac(iw,klev+1) = 0.0_rb
+         tradc(iw,klev+1) = 0.0_rb
+         refc(iw,klev+1) = palbp(ibm)
+         refdc(iw,klev+1) = palbd(ibm)
+         rupc(iw,klev+1) = palbp(ibm)
+         rupdc(iw,klev+1) = palbd(ibm)
+         tdbt(iw,1) = 1.0_rb
+         tdbtn(iw,1) = 1.0_rb
+         dbt(iw,klev+1) = 0.0_rb
+         tra(iw,klev+1) = 0.0_rb
+         trad(iw,klev+1) = 0.0_rb
+         ref(iw,klev+1) = palbp(ibm)
+         refd(iw,klev+1) = palbd(ibm)
+         rup(iw,klev+1) = palbp(ibm)
+         rupd(iw,klev+1) = palbd(ibm)
+      enddo
+
+! clear/total optics, non-delta-scaled direct beam
+      do jk = 1, klev
+         ikl = klev+1-jk
+!DIR$ VECTOR ALWAYS
+!DIR$ IVDEP
+         do iw = 1, nw
+            ibm = vibm(iw)
+            chkcld(iw,jk) = (pcldfmc(ikl,iw) > repclc)
+            tauc(iw,jk) = ztaur(ikl,iw) + ztaug(ikl,iw) + ptaua(ikl,ibm)
+            omcc(iw,jk) = ztaur(ikl,iw) * 1.0_rb + ptaua(ikl,ibm) * pomga(ikl,ibm)
+            gcc(iw,jk) = pasya(ikl,ibm) * pomga(ikl,ibm) * ptaua(ikl,ibm) / omcc(iw,jk)
+            omcc(iw,jk) = omcc(iw,jk) / tauc(iw,jk)
+            zclear = 1.0_rb - pcldfmc(ikl,iw)
+            zcloud = pcldfmc(ikl,iw)
+            ze1 = tauc(iw,jk) / prmu0
+            if (ze1 .le. od_lo) then
+               zdbtmc = 1._rb - ze1 + 0.5_rb * ze1 * ze1
+            else
+               tblind = ze1 / (bpade + ze1)
+               itind = tblint * tblind + 0.5_rb
+               zdbtmc = exp_tbl(itind)
+            endif
+            dbcn = zdbtmc
+            tdbtcn(iw,jk+1) = dbcn * tdbtcn(iw,jk)
+            tauorig = tauc(iw,jk) + ptaormc(ikl,iw)
+            ze1 = tauorig / prmu0
+            if (ze1 .le. od_lo) then
+               zdbtmo = 1._rb - ze1 + 0.5_rb * ze1 * ze1
+            else
+               tblind = ze1 / (bpade + ze1)
+               itind = tblint * tblind + 0.5_rb
+               zdbtmo = exp_tbl(itind)
+            endif
+            dbn = zclear*zdbtmc + zcloud*zdbtmo
+            tdbtn(iw,jk+1) = dbn * tdbtn(iw,jk)
+         enddo
+      enddo
+
+! delta scaling of the clear-sky optics
+      do jk = 1, klev
+!DIR$ VECTOR ALWAYS
+!DIR$ IVDEP
+         do iw = 1, nw
+            zf = gcc(iw,jk) * gcc(iw,jk)
+            zwf = omcc(iw,jk) * zf
+            tauc(iw,jk) = (1.0_rb - zwf) * tauc(iw,jk)
+            omcc(iw,jk) = (omcc(iw,jk) - zwf) / (1.0_rb - zwf)
+            gcc (iw,jk) = (gcc(iw,jk) - zf) / (1.0_rb - zf)
+         enddo
+      enddo
+
+! total-sky optics
+      if (icpr .ge. 1) then
+         do jk = 1, klev
+            ikl = klev+1-jk
+!DIR$ VECTOR ALWAYS
+!DIR$ IVDEP
+            do iw = 1, nw
+               tauo(iw,jk) = tauc(iw,jk) + ptaucmc(ikl,iw)
+               omco(iw,jk) = tauc(iw,jk) * omcc(iw,jk) + ptaucmc(ikl,iw) * pomgcmc(ikl,iw)
+               gco (iw,jk) = (ptaucmc(ikl,iw) * pomgcmc(ikl,iw) * pasycmc(ikl,iw) + &
+                              tauc(iw,jk) * omcc(iw,jk) * gcc(iw,jk)) / omco(iw,jk)
+               omco(iw,jk) = omco(iw,jk) / tauo(iw,jk)
+            enddo
+         enddo
+      elseif (icpr .eq. 0) then
+         do jk = 1, klev
+            ikl = klev+1-jk
+!DIR$ VECTOR ALWAYS
+!DIR$ IVDEP
+            do iw = 1, nw
+               ibm = vibm(iw)
+               tauo(iw,jk) = ztaur(ikl,iw) + ztaug(ikl,iw) + ptaua(ikl,ibm) + ptaucmc(ikl,iw)
+               omco(iw,jk) = ptaua(ikl,ibm) * pomga(ikl,ibm) + ptaucmc(ikl,iw) * pomgcmc(ikl,iw) + &
+                             ztaur(ikl,iw) * 1.0_rb
+               gco (iw,jk) = (ptaucmc(ikl,iw) * pomgcmc(ikl,iw) * pasycmc(ikl,iw) + &
+                              ptaua(ikl,ibm)*pomga(ikl,ibm)*pasya(ikl,ibm)) / omco(iw,jk)
+               omco(iw,jk) = omco(iw,jk) / tauo(iw,jk)
+               zf = gco(iw,jk) * gco(iw,jk)
+               zwf = omco(iw,jk) * zf
+               tauo(iw,jk) = (1._rb - zwf) * tauo(iw,jk)
+               omco(iw,jk) = (omco(iw,jk) - zwf) / (1.0_rb - zwf)
+               gco (iw,jk) = (gco(iw,jk) - zf) / (1.0_rb - zf)
+            enddo
+         enddo
+      endif
+
+! layer reflectances/transmittances (reftra_sw), clear (all layers) and cloudy (cloudy layers only)
+      do jk = 1, klev
+         call reftra_v(nw, .false., chkcld(:,jk), gcc(:,jk), prmu0, tauc(:,jk), omcc(:,jk), &
+                       refc(:,jk), refdc(:,jk), trac(:,jk), tradc(:,jk))
+         call reftra_v(nw, .true., chkcld(:,jk), gco(:,jk), prmu0, tauo(:,jk), omco(:,jk), &
+                       refo(:,jk), refdo(:,jk), trao(:,jk), trado(:,jk))
+      enddo
+
+! combine clear/cloudy, delta-scaled direct beam
+      do jk = 1, klev
+         ikl = klev+1-jk
+!DIR$ VECTOR ALWAYS
+!DIR$ IVDEP
+         do iw = 1, nw
+            zclear = 1.0_rb - pcldfmc(ikl,iw)
+            zcloud = pcldfmc(ikl,iw)
+            ref(iw,jk) = zclear*refc(iw,jk) + zcloud*refo(iw,jk)
+            refd(iw,jk)= zclear*refdc(iw,jk) + zcloud*refdo(iw,jk)
+            tra(iw,jk) = zclear*trac(iw,jk) + zcloud*trao(iw,jk)
+            trad(iw,jk)= zclear*tradc(iw,jk) + zcloud*trado(iw,jk)
+            ze1 = tauc(iw,jk) / prmu0
+            if (ze1 .le. od_lo) then
+               zdbtmc = 1._rb - ze1 + 0.5_rb * ze1 * ze1
+            else
+               tblind = ze1 / (bpade + ze1)
+               itind = tblint * tblind + 0.5_rb
+               zdbtmc = exp_tbl(itind)
+            endif
+            dbtc(iw,jk) = zdbtmc
+            tdbtc(iw,jk+1) = dbtc(iw,jk)*tdbtc(iw,jk)
+            ze1 = tauo(iw,jk) / prmu0
+            if (ze1 .le. od_lo) then
+               zdbtmo = 1._rb - ze1 + 0.5_rb * ze1 * ze1
+            else
+               tblind = ze1 / (bpade + ze1)
+               itind = tblint * tblind + 0.5_rb
+               zdbtmo = exp_tbl(itind)
+            endif
+            dbt(iw,jk) = zclear*zdbtmc + zcloud*zdbtmo
+            tdbt(iw,jk+1) = dbt(iw,jk)*tdbt(iw,jk)
+         enddo
+      enddo
+
+! adding method (vrtqdr_sw), clear and total sky
+      call vrtqdr_v(nw, klev, refc, refdc, trac, tradc, dbtc, rdndc, rupc, rupdc, tdbtc, tdn, cd, cu)
+      call vrtqdr_v(nw, klev, ref, refd, tra, trad, dbt, rdnd, rup, rupd, tdbt, tdn, fd, fu)
+
+! spectral sums in the original order (g-point outer)
+      do iw = 1, nw
+         ibm = vibm(iw)
+         do jk = 1, klev+1
+            ikl = klev+2-jk
+            pbbfu(ikl) = pbbfu(ikl) + zincflx(iw)*fu(iw,jk)
+            pbbfd(ikl) = pbbfd(ikl) + zincflx(iw)*fd(iw,jk)
+            pbbcu(ikl) = pbbcu(ikl) + zincflx(iw)*cu(iw,jk)
+            pbbcd(ikl) = pbbcd(ikl) + zincflx(iw)*cd(iw,jk)
+            pbbfddir(ikl) = pbbfddir(ikl) + zincflx(iw)*tdbtn(iw,jk)
+            pbbcddir(ikl) = pbbcddir(ikl) + zincflx(iw)*tdbtcn(iw,jk)
+         enddo
+         if (ibm >= 10 .and. ibm <= 13) then
+            do jk = 1, klev+1
+               ikl = klev+2-jk
+               puvcd(ikl) = puvcd(ikl) + zincflx(iw)*cd(iw,jk)
+               puvfd(ikl) = puvfd(ikl) + zincflx(iw)*fd(iw,jk)
+               puvcddir(ikl) = puvcddir(ikl) + zincflx(iw)*tdbtcn(iw,jk)
+               puvfddir(ikl) = puvfddir(ikl) + zincflx(iw)*tdbtn(iw,jk)
+            enddo
+         else if (ibm == 14 .or. ibm <= 9) then
+            do jk = 1, klev+1
+               ikl = klev+2-jk
+               pnicd(ikl) = pnicd(ikl) + zincflx(iw)*cd(iw,jk)
+               pnifd(ikl) = pnifd(ikl) + zincflx(iw)*fd(iw,jk)
+               pnicddir(ikl) = pnicddir(ikl) + zincflx(iw)*tdbtcn(iw,jk)
+               pnifddir(ikl) = pnifddir(ikl) + zincflx(iw)*tdbtn(iw,jk)
+            enddo
+         endif
+      enddo
+      end subroutine spcvmc_sw_vec
+
+! reftra_sw for one layer, vector over g-points; usemask = .false. -> all elements computed (clear sky)
+      subroutine reftra_v(nw, usemask, lrtchk, pgg, prmuz, ptau, pw, pref, prefd, ptra, ptrad)
+      integer(kind=im), intent(in) :: nw
+      logical, intent(in) :: usemask
+      logical, intent(in) :: lrtchk(:)
+      real(kind=rb), intent(in) :: pgg(:), ptau(:), pw(:), prmuz
+      real(kind=rb), intent(inout) :: pref(:), prefd(:), ptra(:), ptrad(:)
+      integer(kind=im) :: iw, itind
+      real(kind=rb) :: tblind, za, za1, za2, zbeta, zdend, zdenr, zdent, ze1, ze2, zem1, zem2, zemm, zep1, zep2
+      real(kind=rb) :: zg, zg3, zgamma1, zgamma2, zgamma3, zgamma4, zgt
+      real(kind=rb) :: zr1, zr2, zr3, zr4, zr5, zrk, zrk2, zrkg, zrm1, zrp, zrp1, zrpp
+      real(kind=rb) :: zt1, zt2, zt3, zt4, zt5, zto1, zw, zwo, denom
+      real(kind=rb), parameter :: eps = 1.e-08_rb, zwcrit = 0.9999995_rb
+!DIR$ VECTOR ALWAYS
+!DIR$ IVDEP
+      do iw = 1, nw
+         if (usemask .and. .not.lrtchk(iw)) then
+            pref(iw) =0._rb
+            ptra(iw) =1._rb
+            prefd(iw)=0._rb
+            ptrad(iw)=1._rb
+         else
+            zto1=ptau(iw)
+            zw  =pw(iw)
+            zg  =pgg(iw)
+            zg3= 3._rb * zg
+            zgamma1= (8._rb - zw * (5._rb + zg3)) * 0.25_rb
+            zgamma2=  3._rb *(zw * (1._rb - zg )) * 0.25_rb
+            zgamma3= (2._rb - zg3 * prmuz ) * 0.25_rb
+            zgamma4= 1._rb - zgamma3
+            zwo = 0._rb
+            denom = 1._rb
+            if (zg .ne. 1._rb) denom = (1._rb - (1._rb - zw) * (zg / (1._rb - zg))**2)
+            if (zw .gt. 0._rb .and. denom .ne. 0._rb) zwo = zw / denom
+            if (zwo >= zwcrit) then
+               za  = zgamma1 * prmuz
+               za1 = za - zgamma3
+               zgt = zgamma1 * zto1
+               ze1 = min ( zto1 / prmuz , 500._rb)
+               if (ze1 .le. od_lo) then
+                  ze2 = 1._rb - ze1 + 0.5_rb * ze1 * ze1
+               else
+                  tblind = ze1 / (bpade + ze1)
+                  itind = tblint * tblind + 0.5_rb
+                  ze2 = exp_tbl(itind)
+               endif
+               pref(iw) = (zgt - za1 * (1._rb - ze2)) / (1._rb + zgt)
+               ptra(iw) = 1._rb - pref(iw)
+               prefd(iw) = zgt / (1._rb + zgt)
+               ptrad(iw) = 1._rb - prefd(iw)
+               if (ze2 .eq. 1.0_rb) then
+                  pref(iw) = 0.0_rb
+                  ptra(iw) = 1.0_rb
+                  prefd(iw) = 0.0_rb
+                  ptrad(iw) = 1.0_rb
+               endif
+            else
+               za1 = zgamma1 * zgamma4 + zgamma2 * zgamma3
+               za2 = zgamma1 * zgamma3 + zgamma2 * zgamma4
+               zrk = sqrt ( zgamma1**2 - zgamma2**2)
+               zrp = zrk * prmuz
+               zrp1 = 1._rb + zrp
+               zrm1 = 1._rb - zrp
+               zrk2 = 2._rb * zrk
+               zrpp = 1._rb - zrp*zrp
+               zrkg = zrk + zgamma1
+               zr1  = zrm1 * (za2 + zrk * zgamma3)
+               zr2  = zrp1 * (za2 - zrk * zgamma3)
+               zr3  = zrk2 * (zgamma3 - za2 * prmuz )
+               zr4  = zrpp * zrkg
+               zr5  = zrpp * (zrk - zgamma1)
+               zt1  = zrp1 * (za1 + zrk * zgamma4)
+               zt2  = zrm1 * (za1 - zrk * zgamma4)
+               zt3  = zrk2 * (zgamma4 + za1 * prmuz )
+               zt4  = zr4
+               zt5  = zr5
+               zbeta = (zgamma1 - zrk) / zrkg
+               ze1 = min ( zrk * zto1, 500._rb)
+               ze2 = min ( zto1 / prmuz , 500._rb)
+               if (ze1 .le. od_lo) then
+                  zem1 = 1._rb - ze1 + 0.5_rb * ze1 * ze1
+                  zep1 = 1._rb / zem1
+               else
+                  tblind = ze1 / (bpade + ze1)
+                  itind = tblint * tblind + 0.5_rb
+                  zem1 = exp_tbl(itind)
+                  zep1 = 1._rb / zem1
+               endif
+               if (ze2 .le. od_lo) then
+                  zem2 = 1._rb - ze2 + 0.5_rb * ze2 * ze2
+                  zep2 = 1._rb / zem2
+               else
+                  tblind = ze2 / (bpade + ze2)
+                  itind = tblint * tblind + 0.5_rb
+                  zem2 = exp_tbl(itind)
+                  zep2 = 1._rb / zem2
+               endif
+               zdenr = zr4*zep1 + zr5*zem1
+               zdent = zt4*zep1 + zt5*zem1
+               if (zdenr .ge. -eps .and. zdenr .le. eps) then
+                  pref(iw) = eps
+                  ptra(iw) = zem2
+               else
+                  pref(iw) = zw * (zr1*zep1 - zr2*zem1 - zr3*zem2) / zdenr
+                  ptra(iw) = zem2 - zem2 * zw * (zt1*zep1 - zt2*zem1 - zt3*zep2) / zdent
+               endif
+               zemm = zem1*zem1
+               zdend = 1._rb / ( (1._rb - zbeta*zemm ) * zrkg)
+               prefd(iw) =  zgamma2 * (1._rb - zemm) * zdend
+               ptrad(iw) =  zrk2*zem1*zdend
+            endif
+         endif
+      enddo
+      end subroutine reftra_v
+
+! vrtqdr_sw, vector over g-points (first index); arrays (ngptsw, klev+1)
+      subroutine vrtqdr_v(nw, klev, pref, prefd, ptra, ptrad, pdbt, prdnd, prup, prupd, ptdbt, ztdn, pfd, pfu)
+      integer(kind=im), intent(in) :: nw, klev
+      real(kind=rb), intent(in) :: pref(:,:), prefd(:,:), ptra(:,:), ptrad(:,:), pdbt(:,:), ptdbt(:,:)
+      real(kind=rb), intent(inout) :: prdnd(:,:), prup(:,:), prupd(:,:), ztdn(:,:)
+      real(kind=rb), intent(inout) :: pfd(:,:), pfu(:,:)
+      integer(kind=im) :: iw, jk, ikp, ikx
+      real(kind=rb) :: zreflect
+!DIR$ VECTOR ALWAYS
+!DIR$ IVDEP
+      do iw = 1, nw
+         zreflect = 1._rb / (1._rb - prefd(iw,klev+1) * prefd(iw,klev))
+         prup(iw,klev) = pref(iw,klev) + (ptrad(iw,klev) * &
+                    ((ptra(iw,klev) - pdbt(iw,klev)) * prefd(iw,klev+1) + &
+                      pdbt(iw,klev) * pref(iw,klev+1))) * zreflect
+         prupd(iw,klev) = prefd(iw,klev) + ptrad(iw,klev) * ptrad(iw,klev) * &
+                       prefd(iw,klev+1) * zreflect
+      enddo
+      do jk = 1,klev-1
+         ikp = klev+1-jk
+         ikx = ikp-1
+!DIR$ VECTOR ALWAYS
+!DIR$ IVDEP
+         do iw = 1, nw
+            zreflect = 1._rb / (1._rb -prupd(iw,ikp) * prefd(iw,ikx))
+            prup(iw,ikx) = pref(iw,ikx) + (ptrad(iw,ikx) * &
+                      ((ptra(iw,ikx) - pdbt(iw,ikx)) * prupd(iw,ikp) + &
+                        pdbt(iw,ikx) * prup(iw,ikp))) * zreflect
+            prupd(iw,ikx) = prefd(iw,ikx) + ptrad(iw,ikx) * ptrad(iw,ikx) * &
+                         prupd(iw,ikp) * zreflect
+         enddo
+      enddo
+!DIR$ VECTOR ALWAYS
+!DIR$ IVDEP
+      do iw = 1, nw
+         ztdn(iw,1) = 1._rb
+         prdnd(iw,1) = 0._rb
+         ztdn(iw,2) = ptra(iw,1)
+         prdnd(iw,2) = prefd(iw,1)
+      enddo
+      do jk = 2,klev
+         ikp = jk+1
+!DIR$ VECTOR ALWAYS
+!DIR$ IVDEP
+         do iw = 1, nw
+            zreflect = 1._rb / (1._rb - prefd(iw,jk) * prdnd(iw,jk))
+            ztdn(iw,ikp) = ptdbt(iw,jk) * ptra(iw,jk) + &
+                       (ptrad(iw,jk) * ((ztdn(iw,jk) - ptdbt(iw,jk)) + &
+                        ptdbt(iw,jk) * pref(iw,jk) * prdnd(iw,jk))) * zreflect
+            prdnd(iw,ikp) = prefd(iw,jk) + ptrad(iw,jk) * ptrad(iw,jk) * &
+                         prdnd(iw,jk) * zreflect
+         enddo
+      enddo
+      do jk = 1,klev+1
+!DIR$ VECTOR ALWAYS
+!DIR$ IVDEP
+         do iw = 1, nw
+            zreflect = 1._rb / (1._rb - prdnd(iw,jk) * prupd(iw,jk))
+            pfu(iw,jk) = (ptdbt(iw,jk) * prup(iw,jk) + &
+                         (ztdn(iw,jk) - ptdbt(iw,jk)) * prupd(iw,jk)) * zreflect
+            pfd(iw,jk) = ptdbt(iw,jk) + (ztdn(iw,jk) - ptdbt(iw,jk)+ &
+                         ptdbt(iw,jk) * prup(iw,jk) * prdnd(iw,jk)) * zreflect
+         enddo
+      enddo
+      end subroutine vrtqdr_v
 
       end module rrtmg_sw_spcvmc
 
@@ -11631,6 +12049,13 @@ CONTAINS
    call rrtmg_sw_ini(cp)
 
    END SUBROUTINE rrtmg_swinit
+
+   SUBROUTINE rrtmg_sw_set_vec(on)   ! namelist rrtmg_sw_vec
+   USE rrtmg_sw_spcvmc, ONLY : sw_vec_mode
+   LOGICAL, INTENT(IN) :: on
+   sw_vec_mode = 0
+   IF ( on ) sw_vec_mode = 1
+   END SUBROUTINE rrtmg_sw_set_vec
 
 
 ! **************************************************************************     

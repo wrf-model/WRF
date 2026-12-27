@@ -1666,7 +1666,8 @@ CONTAINS
          allocate(asyaer_sw(ims:ime, kms:kme, jms:jme, 1:14))
 
          !$OMP PARALLEL DO   &
-         !$OMP PRIVATE ( ij ,i,j,k,its,ite,jts,jte)
+         !$OMP PRIVATE ( ij ,i,j,k,its,ite,jts,jte) &
+         !$OMP SCHEDULE ( runtime )
          DO ij = 1 , num_tiles
            its = i_start(ij)
            ite = i_end(ij)
@@ -1695,7 +1696,8 @@ CONTAINS
    ENDIF
 
    !$OMP PARALLEL DO   &
-   !$OMP PRIVATE ( ij ,i,j,k,its,ite,jts,jte)
+   !$OMP PRIVATE ( ij ,i,j,k,its,ite,jts,jte) &
+   !$OMP SCHEDULE ( runtime )
 
    DO ij = 1 , num_tiles
      its = i_start(ij)
@@ -2966,7 +2968,8 @@ CONTAINS
 
     !---------------
     !$OMP PARALLEL DO   &
-    !$OMP PRIVATE ( ij ,i,j,k,its,ite,jts,jte)
+    !$OMP PRIVATE ( ij ,i,j,k,its,ite,jts,jte) &
+    !$OMP SCHEDULE ( runtime )
     do ij = 1,num_tiles
       its = i_start(ij)
       ite = i_end(ij)
@@ -2993,7 +2996,8 @@ CONTAINS
        select case (aer_opt)
          case (0)
            !$OMP PARALLEL DO   &
-           !$OMP PRIVATE (ij ,i, j, its, ite, jts, jte)
+           !$OMP PRIVATE (ij ,i, j, its, ite, jts, jte) &
+           !$OMP SCHEDULE ( runtime )
            do ij = 1,num_tiles
              its = i_start(ij)
              ite = i_end(ij)
@@ -3012,7 +3016,8 @@ CONTAINS
 
          case (1)
            !$OMP PARALLEL DO   &
-           !$OMP PRIVATE (ij ,i, j, its, ite, jts, jte)
+           !$OMP PRIVATE (ij ,i, j, its, ite, jts, jte) &
+           !$OMP SCHEDULE ( runtime )
            do ij = 1,num_tiles
              its = i_start(ij)
              ite = i_end(ij)
@@ -3042,7 +3047,8 @@ CONTAINS
    
        !---------------
        !$OMP PARALLEL DO   &
-       !$OMP PRIVATE ( ij ,i,j,k,its,ite,jts,jte)
+       !$OMP PRIVATE ( ij ,i,j,k,its,ite,jts,jte) &
+       !$OMP SCHEDULE ( runtime )
        do ij = 1,num_tiles
          its = i_start(ij)
          ite = i_end(ij)
@@ -3083,7 +3089,8 @@ CONTAINS
 
        if (couple_farms) then
          !$OMP PARALLEL DO   &
-         !$OMP PRIVATE (ij, i, j, its, ite, jts, jte)
+         !$OMP PRIVATE (ij, i, j, its, ite, jts, jte) &
+         !$OMP SCHEDULE ( runtime )
          do ij = 1,num_tiles
            its = i_start(ij)
            ite = i_end(ij)
@@ -3182,7 +3189,8 @@ CONTAINS
 !  EM calls every DT
    DTaccum = DT
    !$OMP PARALLEL DO   &
-   !$OMP PRIVATE ( ij ,i,j,k,its,ite,jts,jte)
+   !$OMP PRIVATE ( ij ,i,j,k,its,ite,jts,jte) &
+   !$OMP SCHEDULE ( runtime )
 
    DO ij = 1 , num_tiles
      its = i_start(ij)
@@ -3223,7 +3231,8 @@ CONTAINS
 !  EM calls the driver every DT
    DTaccum = DT
    !$OMP PARALLEL DO   &
-   !$OMP PRIVATE ( ij ,i,j,k,its,ite,jts,jte)
+   !$OMP PRIVATE ( ij ,i,j,k,its,ite,jts,jte) &
+   !$OMP SCHEDULE ( runtime )
 
    DO ij = 1 , num_tiles
      its = i_start(ij)
@@ -3403,7 +3412,8 @@ CONTAINS
     IF( nested ) THEN
 
       !$OMP PARALLEL DO   &
-      !$OMP PRIVATE ( ij )
+      !$OMP PRIVATE ( ij ) &
+      !$OMP SCHEDULE ( runtime )
 
       DO ij = 1 , num_tiles
 
@@ -3423,7 +3433,8 @@ CONTAINS
      do ni = 1, niter
 
    !$OMP PARALLEL DO   &
-   !$OMP PRIVATE ( ij,i,j )
+   !$OMP PRIVATE ( ij,i,j ) &
+   !$OMP SCHEDULE ( runtime )
          do ij = 1 , num_tiles
 
          call toposhad_init (ht_shad,ht_loc,                         &
@@ -3439,7 +3450,8 @@ CONTAINS
 
 
    !$OMP PARALLEL DO   &
-   !$OMP PRIVATE ( ij,i,j )
+   !$OMP PRIVATE ( ij,i,j ) &
+   !$OMP SCHEDULE ( runtime )
        do ij = 1 , num_tiles
 
        call toposhad (xlat,xlong,sina,cosa,xtime,gmt,radt,declin,    &

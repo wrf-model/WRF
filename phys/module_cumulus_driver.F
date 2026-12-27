@@ -866,7 +866,8 @@ CONTAINS
 #if  ( EM_CORE == 1 )
       if(cu_physics == G3SCHEME .or. cu_physics == NTIEDTKESCHEME) then
       !$OMP PARALLEL DO   &
-      !$OMP PRIVATE ( ij,i,j,k,its,ite,jts,jte )
+      !$OMP PRIVATE ( ij,i,j,k,its,ite,jts,jte ) &
+      !$OMP SCHEDULE ( runtime )
 
       DO ij = 1 , num_tiles
         its = i_start(ij)
@@ -900,7 +901,8 @@ CONTAINS
 
 ! SET START AND END POINTS FOR TILES
       !$OMP PARALLEL DO   &
-      !$OMP PRIVATE ( ij ,its,ite,jts,jte, i,j,k)
+      !$OMP PRIVATE ( ij ,its,ite,jts,jte, i,j,k) &
+      !$OMP SCHEDULE ( runtime )
 
       DO ij = 1 , num_tiles
         its = i_start(ij)
@@ -1596,7 +1598,8 @@ CONTAINS
 #     include "HALO_CUP_G3_OUT.inc"
 #endif
       !$OMP PARALLEL DO   &
-      !$OMP PRIVATE ( ij ,its,ite,jts,jte, i,j,k)
+      !$OMP PRIVATE ( ij ,its,ite,jts,jte, i,j,k) &
+      !$OMP SCHEDULE ( runtime )
       DO ij = 1 , num_tiles
         its = i_start(ij)
         ite = i_end(ij)

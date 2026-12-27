@@ -1037,7 +1037,8 @@ CONTAINS
 ! SAVE OLD VALUES
 
    !$OMP PARALLEL DO   &
-   !$OMP PRIVATE ( ij,i,j,k )
+   !$OMP PRIVATE ( ij,i,j,k ) &
+   !$OMP SCHEDULE ( runtime )
 
    DO ij = 1 , num_tiles
       DO j=j_start(ij),j_end(ij)
@@ -1171,7 +1172,8 @@ CONTAINS
    !$OMP END PARALLEL DO
 !
   !$OMP PARALLEL DO   &
-  !$OMP PRIVATE ( ij, i,j,k, its, ite, jts, jte, z0, z1, z2, w1, w2, message, initflag )
+  !$OMP PRIVATE ( ij, i,j,k, its, ite, jts, jte, z0, z1, z2, w1, w2, message, initflag ) &
+  !$OMP SCHEDULE ( runtime )
   DO ij = 1 , num_tiles
 
    its = i_start(ij)

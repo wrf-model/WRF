@@ -898,7 +898,8 @@ REAL, DIMENSION( ims:ime, kms:kme, jms:jme ),                        &
 #endif
 
    !$OMP PARALLEL DO   &
-   !$OMP PRIVATE ( ij, its, ite, jts, jte, i,j,k,n )
+   !$OMP PRIVATE ( ij, its, ite, jts, jte, i,j,k,n ) &
+   !$OMP SCHEDULE ( runtime )
 
    DO ij = 1 , num_tiles
        IF (channel) THEN

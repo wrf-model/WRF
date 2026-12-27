@@ -114,6 +114,13 @@ SUBROUTINE solve_em ( grid , config_flags  &
                            ipsy, ipey, jpsy, jpey, kpsy, kpey
 
    INTEGER                         :: ij , iteration
+   ! merged 1-D tiles for the scalar advection tile loops (namelist numtiles_scalar_adv, numtiles_scalar_adv_last)
+   INTEGER :: pdt_req, adt_req, pdt_use, pdt_nthr
+   INTEGER :: pdt_n, pdt_c, pdt_a, pdt_b
+#ifdef _OPENMP
+   INTEGER, EXTERNAL :: omp_get_max_threads
+#endif
+   INTEGER, DIMENSION(:), ALLOCATABLE :: pdt_is, pdt_ie, pdt_js, pdt_je
    INTEGER                         :: im , num_3d_m , ic , num_3d_c , is , num_3d_s
    INTEGER                         :: loop
    INTEGER                         :: sz
@@ -878,6 +885,167 @@ BENCH_START(calc_p_rho_tim)
      END IF rk_step_is_one
 
 BENCH_START(rk_tend_tim)
+       IF ( .NOT. config_flags%use_adaptive_time_step .AND. config_flags%perturb_bdy == 0 ) THEN
+       ! One tile loop for rk_tendency, relax_bdy_dry, rk_addtend_dry and spec_bdy_dry (relax_bdy_dry reads
+       ! neighbours of fields that rk_tendency does not write; the others are point-wise).
+       !$OMP PARALLEL DO   &
+       !$OMP PRIVATE ( ij )
+       DO ij = 1 , grid%num_tiles
+
+       CALL wrf_debug ( 200 , ' call rk_tendency' )
+       CALL rk_tendency ( config_flags, rk_step                                                                &
+                         ,grid%ru_tend, grid%rv_tend, rw_tend, ph_tend, t_tend                                 &
+                         ,ru_tendf, rv_tendf, rw_tendf, ph_tendf, t_tendf                                      &
+                         ,mu_tend, grid%u_save, grid%v_save, w_save, ph_save                                   &
+                         ,grid%t_save, mu_save, grid%rthften                                                   &
+                         ,grid%ru, grid%rv, grid%rw, grid%ww, wwE, wwI                                         &
+                         ,grid%u_2, grid%v_2, grid%w_2, grid%t_2, grid%ph_2                                    &
+                         ,grid%u_1, grid%v_1, grid%w_1, grid%t_1, grid%ph_1                                    &
+                         ,grid%h_diabatic, grid%phb, grid%t_init                                               &
+                         ,grid%mu_1, grid%mu_2, grid%mut, grid%muu, grid%muv, grid%mub                         & 
+                         ,grid%c1h, grid%c2h, grid%c1f, grid%c2f                                               &
+                         ,grid%al, grid%ht, grid%alt, grid%p, grid%pb, grid%php, cqu, cqv, cqw                 & 
+                         ,grid%u_base, grid%v_base, grid%t_base, grid%qv_base, grid%z_base                     &
+                         ,grid%msfux,grid%msfuy, grid%msfvx, grid%msfvx_inv                                    &
+                         ,grid%msfvy, grid%msftx,grid%msfty, grid%clat, grid%f, grid%e, grid%sina, grid%cosa   &
+                         ,grid%fnm, grid%fnp, grid%rdn, grid%rdnw                                              &
+                         ,grid%dt, grid%rdx, grid%rdy, grid%khdif, grid%kvdif, grid%xkmh, grid%xkhh            &
+                         ,grid%diff_6th_opt, grid%diff_6th_factor                                              &
+                         ,config_flags%momentum_adv_opt                                                        &
+                         ,grid%dampcoef,grid%zdamp,config_flags%damp_opt,config_flags%rad_nudge                &
+                         ,grid%cf1, grid%cf2, grid%cf3, grid%cfn, grid%cfn1, num_3d_m                          &
+                         ,config_flags%non_hydrostatic, config_flags%top_lid                                   &
+                         ,grid%u_frame, grid%v_frame                                                           &
+                         ,ids, ide, jds, jde, kds, kde                                                         &
+                         ,ims, ime, jms, jme, kms, kme                                                         &
+                         ,grid%i_start(ij), grid%i_end(ij)                                                     &
+                         ,grid%j_start(ij), grid%j_end(ij)                                                     &
+                         ,k_start, k_end                                                                       &
+                         ,max_vert_cfl_tmp(ij), max_horiz_cfl_tmp(ij)                                         )
+
+       IF ( rk_step == 1 ) THEN
+         ! mu relaxation is computed at the first RK stage and held for all stages
+         CALL zero_tend2d( mu_relax_tend,                       &
+                           ids, ide, jds, jde, 1, 1,            &
+                           ims, ime, jms, jme, 1, 1,            &
+                           grid%i_start(ij), grid%i_end(ij),    &
+                           grid%j_start(ij), grid%j_end(ij), 1, 1 )
+       ENDIF
+
+       IF ( (config_flags%specified .or. config_flags%nested) .and. ( rk_step == 1 ) ) THEN 
+
+         CALL relax_bdy_dry ( config_flags,                                &
+                              grid%u_save, grid%v_save, ph_save, grid%t_save,             &
+                              w_save, mu_relax_tend, grid%c1h, grid%c2h, grid%c1f, grid%c2f, &
+                              grid%ru, grid%rv, grid%ph_2, grid%t_2,                           &
+                              grid%w_2, grid%mu_2, grid%mut,                              &
+                              grid%u_bxs,grid%u_bxe,grid%u_bys,grid%u_bye, &
+                              grid%v_bxs,grid%v_bxe,grid%v_bys,grid%v_bye, &
+                              grid%ph_bxs,grid%ph_bxe,grid%ph_bys,grid%ph_bye, &
+                              grid%t_bxs,grid%t_bxe,grid%t_bys,grid%t_bye, &
+                              grid%w_bxs,grid%w_bxe,grid%w_bys,grid%w_bye, &
+                              grid%mu_bxs,grid%mu_bxe,grid%mu_bys,grid%mu_bye, &
+                              grid%u_btxs,grid%u_btxe,grid%u_btys,grid%u_btye, &
+                              grid%v_btxs,grid%v_btxe,grid%v_btys,grid%v_btye, &
+                              grid%ph_btxs,grid%ph_btxe,grid%ph_btys,grid%ph_btye, &
+                              grid%t_btxs,grid%t_btxe,grid%t_btys,grid%t_btye, &
+                              grid%w_btxs,grid%w_btxe,grid%w_btys,grid%w_btye, &
+                              grid%mu_btxs,grid%mu_btxe,grid%mu_btys,grid%mu_btye, &
+                              config_flags%spec_bdy_width, grid%spec_zone, grid%relax_zone,       &
+                              grid%dtbc, grid%fcx, grid%gcx,                              &
+                              ids,ide, jds,jde, kds,kde,                   &
+                              ims,ime, jms,jme, kms,kme,                   &
+                              ips,ipe, jps,jpe, kps,kpe,                   &
+                              grid%i_start(ij), grid%i_end(ij),            &
+                              grid%j_start(ij), grid%j_end(ij),            &
+                              k_start, k_end                              )
+
+       ENDIF
+
+       CALL rk_addtend_dry( grid%ru_tend,  grid%rv_tend,  rw_tend,  ph_tend,  t_tend,  &
+                            ru_tendf, rv_tendf, rw_tendf, ph_tendf, t_tendf, &
+                            grid%u_save, grid%v_save, w_save, ph_save, grid%t_save, &
+                            mu_tend, mu_tendf, rk_step,                      &
+                            grid%c1h, grid%c2h,                              &
+                            grid%h_diabatic, grid%mut, grid%msftx,           &
+                            grid%msfty, grid%msfux,grid%msfuy,               &
+                            grid%msfvx, grid%msfvx_inv, grid%msfvy,          &
+                            ids,ide, jds,jde, kds,kde,                       &
+                            ims,ime, jms,jme, kms,kme,                       &
+                            ips,ipe, jps,jpe, kps,kpe,                       &
+                            grid%i_start(ij), grid%i_end(ij),                &
+                            grid%j_start(ij), grid%j_end(ij),                &
+                            k_start, k_end                                  )
+
+       IF( config_flags%specified .or. config_flags%nested ) THEN 
+         CALL spec_bdy_dry ( config_flags,                                    &
+                             grid%ru_tend, grid%rv_tend, ph_tend, t_tend,               &
+                             rw_tend, mu_tend,                                &
+                             grid%u_bxs,grid%u_bxe,grid%u_bys,grid%u_bye, &
+                             grid%v_bxs,grid%v_bxe,grid%v_bys,grid%v_bye, &
+                             grid%ph_bxs,grid%ph_bxe,grid%ph_bys,grid%ph_bye, &
+                             grid%t_bxs,grid%t_bxe,grid%t_bys,grid%t_bye, &
+                             grid%w_bxs,grid%w_bxe,grid%w_bys,grid%w_bye, &
+                             grid%mu_bxs,grid%mu_bxe,grid%mu_bys,grid%mu_bye, &
+                             grid%u_btxs,grid%u_btxe,grid%u_btys,grid%u_btye, &
+                             grid%v_btxs,grid%v_btxe,grid%v_btys,grid%v_btye, &
+                             grid%ph_btxs,grid%ph_btxe,grid%ph_btys,grid%ph_btye, &
+                             grid%t_btxs,grid%t_btxe,grid%t_btys,grid%t_btye, &
+                             grid%w_btxs,grid%w_btxe,grid%w_btys,grid%w_btye, &
+                             grid%mu_btxs,grid%mu_btxe,grid%mu_btys,grid%mu_btye, &
+                             config_flags%spec_bdy_width, grid%spec_zone,                       &
+                             ids,ide, jds,jde, kds,kde,  & ! domain dims
+                             ims,ime, jms,jme, kms,kme,  & ! memory dims
+                             ips,ipe, jps,jpe, kps,kpe,  & ! patch  dims
+                             grid%i_start(ij), grid%i_end(ij),                &
+                             grid%j_start(ij), grid%j_end(ij),                &
+                             k_start, k_end                                  )
+
+
+       ENDIF
+
+!---------------------------------------------------------------------------------------------
+! KRS 9/12/2012: Inserted new IF block calls to spec_bdy_dry_perturb. If peturb_bdy=1, SKEBS 
+! pattern passed in for perturbing the specified boundry conditions.  If peturb_bdy=2, user
+! must provide pattern.  mu_2, mub, msf* also passed in for coupling needed for tendecies.
+!---------------------------------------------------------------------------------------------
+       IF( config_flags%specified .and. config_flags%perturb_bdy==1 ) THEN 
+         CALL spec_bdy_dry_perturb ( config_flags,                                 &
+                             grid%ru_tend, grid%rv_tend, t_tend,                   &
+                             grid%mu_2, grid%mub, grid%c1h, grid%c2h,              &
+                             grid%msfux, grid%msfvx, grid%msft,	                   &
+                             grid%ru_tendf_stoch, grid%rv_tendf_stoch, grid%rt_tendf_stoch, &
+                             config_flags%spec_bdy_width, grid%spec_zone,                   &
+                             grid%num_stoch_levels,      & ! stoch dims
+                             ids,ide, jds,jde, kds,kde,  & ! domain dims
+                             ims,ime, jms,jme, kms,kme,  & ! memory dims
+                             ips,ipe, jps,jpe, kps,kpe,  & ! patch  dims
+                             grid%i_start(ij), grid%i_end(ij),                &
+                             grid%j_start(ij), grid%j_end(ij),                &
+                             k_start, k_end                                  )
+     
+       ENDIF
+
+       IF( config_flags%specified .and. config_flags%perturb_bdy==2 ) THEN
+         CALL spec_bdy_dry_perturb ( config_flags,                                 &
+                             grid%ru_tend, grid%rv_tend, t_tend,                   &
+                             grid%mu_2, grid%mub, grid%c1h, grid%c2h,              &
+                             grid%msfux, grid%msfvx, grid%msft,                    &
+                             grid%field_u_tend_perturb, grid%field_v_tend_perturb, grid%field_t_tend_perturb, &
+                             config_flags%spec_bdy_width, grid%spec_zone,                   &
+                             grid%num_stoch_levels,      & ! stoch dims
+                             ids,ide, jds,jde, kds,kde,  & ! domain dims
+                             ims,ime, jms,jme, kms,kme,  & ! memory dims
+                             ips,ipe, jps,jpe, kps,kpe,  & ! patch  dims
+                             grid%i_start(ij), grid%i_end(ij),                &
+                             grid%j_start(ij), grid%j_end(ij),                &
+                             k_start, k_end                                  )
+  
+       ENDIF
+
+       ENDDO
+       !$OMP END PARALLEL DO
+       ELSE
      !$OMP PARALLEL DO   &
      !$OMP PRIVATE ( ij )
      DO ij = 1 , grid%num_tiles
@@ -1061,6 +1229,7 @@ BENCH_START(relax_bdy_dry_tim)
 
      END DO
      !$OMP END PARALLEL DO
+       ENDIF   ! fused rk_tendency tile loop
 BENCH_END(relax_bdy_dry_tim)
 
 !<DESCRIPTION>
@@ -1396,6 +1565,184 @@ BENCH_END(spec_bdy_uv_tim)
 #     include "HALO_EM_C.inc"
 #endif
 
+       IF ( .NOT. config_flags%polar ) THEN
+       ! One tile loop for advance_mu_t, spec_bdyupdate(t,mu), advance_w, sumflux, spec_bdyupdate_ph and
+       ! calc_p_rho: none of them reads a field written by an earlier one at a neighbouring point, so the
+       ! per-point arithmetic is unchanged and the fields stay in cache. The w_2 lateral boundary update
+       ! (zero_grad_bdy copies from the adjacent row) runs in a separate loop afterwards.
+       !$OMP PARALLEL DO   &
+       !$OMP PRIVATE ( ij )
+       DO ij = 1 , grid%num_tiles
+
+        !  advance the mass in the column, theta, and calculate ww
+
+BENCH_START(advance_mu_t_tim)
+         CALL advance_mu_t( grid%ww, ww1, grid%u_2, grid%u_save, grid%v_2, grid%v_save, &
+                          grid%mu_2, grid%mut, muave, grid%muts, grid%muu, grid%muv,    &
+                          grid%mudf,                                                    &
+                          grid%c1h, grid%c2h, grid%c1f, grid%c2f,                       &
+                          grid%c3h, grid%c4h, grid%c3f, grid%c4f,                       &
+                          grid%ru_m, grid%rv_m, grid%ww_m,                              &
+                          grid%t_2, grid%t_save, t_2save, t_tend,                       &
+                          mu_tend, mu_relax_tend,                                       &
+                          grid%rdx, grid%rdy, dts_rk, grid%epssm,                       &
+                          grid%dnw, grid%fnm, grid%fnp, grid%rdnw,                      &
+                          grid%msfux,grid%msfuy, grid%msfvx, grid%msfvx_inv,            &
+                          grid%msfvy, grid%msftx,grid%msfty,                            &
+                          iteration, config_flags,                                      &
+                          ids, ide, jds, jde, kds, kde,      &
+                          ims, ime, jms, jme, kms, kme,      &
+                          grid%i_start(ij), grid%i_end(ij),  &
+                          grid%j_start(ij), grid%j_end(ij),  &
+                          k_start    , k_end                )
+BENCH_END(advance_mu_t_tim)
+
+         IF( config_flags%specified .or. config_flags%nested ) THEN
+
+           CALL spec_bdyupdate(grid%t_2, t_tend, dts_rk,        &
+                               't'         , config_flags,      &
+                               grid%spec_zone,                  &
+                               ids,ide, jds,jde, kds,kde,       &
+                               ims,ime, jms,jme, kms,kme,       &
+                               ips,ipe, jps,jpe, kps,kpe,       &
+                               grid%i_start(ij), grid%i_end(ij),&
+                               grid%j_start(ij), grid%j_end(ij),&
+                               k_start    , k_end              )
+
+           CALL spec_bdyupdate(grid%mu_2, mu_tend, dts_rk,       &
+                               'm'         , config_flags,      &
+                               grid%spec_zone,                  &
+                               ids,ide, jds,jde, 1  ,1  ,       &
+                               ims,ime, jms,jme, 1  ,1  ,       &
+                               ips,ipe, jps,jpe, 1  ,1  ,       &
+                               grid%i_start(ij), grid%i_end(ij),&
+                               grid%j_start(ij), grid%j_end(ij),&
+                               1    , 1             )
+
+           CALL spec_bdyupdate(grid%muts, mu_tend, dts_rk,      &
+                              'm'         , config_flags, &
+                              grid%spec_zone,                  &
+                              ids,ide, jds,jde, 1  ,1  ,  & ! domain dims
+                              ims,ime, jms,jme, 1  ,1  ,  & ! memory dims
+                              ips,ipe, jps,jpe, 1  ,1  ,  & ! patch  dims
+                              grid%i_start(ij), grid%i_end(ij),         &
+                              grid%j_start(ij), grid%j_end(ij),         &
+                              1    , 1             )
+         ENDIF
+BENCH_END(spec_bdy_t_tim)
+
+         ! small (acoustic) step for the vertical momentum,
+         ! density and coupled potential temperature.
+
+
+BENCH_START(advance_w_tim)
+         IF ( config_flags%non_hydrostatic ) THEN
+           CALL advance_w( grid%w_2, rw_tend, grid%ww, w_save,         &
+                           grid%u_2, grid%v_2,                         &
+                           grid%mu_2, grid%mut, muave, grid%muts,      &
+                           grid%c1h, grid%c2h, grid%c1f, grid%c2f,     &
+                           grid%c3h, grid%c4h, grid%c3f, grid%c4f,     &
+                           t_2save, grid%t_2, grid%t_save,             &
+                           grid%ph_2, ph_save, grid%phb, ph_tend,      &
+                           grid%ht, c2a, cqw, grid%alt, grid%alb,      &
+                           a, alpha, gamma,                            &
+                           grid%rdx, grid%rdy, dts_rk, t0, grid%epssm, &
+                           grid%dnw, grid%fnm, grid%fnp, grid%rdnw,    &
+                           grid%rdn, grid%cf1, grid%cf2, grid%cf3,     &
+                           grid%msftx, grid%msfty,                     &
+                           config_flags,  config_flags%top_lid,        &
+                           ids,ide, jds,jde, kds,kde,                  &
+                           ims,ime, jms,jme, kms,kme,                  &
+                           grid%i_start(ij), grid%i_end(ij),           &
+                           grid%j_start(ij), grid%j_end(ij),           &
+                           k_start    , k_end                          )
+         ENDIF
+BENCH_END(advance_w_tim)
+
+
+BENCH_START(sumflux_tim)
+         CALL sumflux ( grid%u_2, grid%v_2, grid%ww,          &
+                        grid%u_save, grid%v_save, ww1,        &
+                        grid%muu, grid%muv,                   &
+                        grid%c1h, grid%c2h, grid%c1f, grid%c2f, &
+                        grid%c3h, grid%c4h, grid%c3f, grid%c4f, &
+                        grid%ru_m, grid%rv_m, grid%ww_m, grid%epssm,  &
+                        grid%msfux, grid% msfuy, grid%msfvx,  &
+                        grid%msfvx_inv, grid%msfvy,           &
+                        iteration, number_of_small_timesteps, &
+                        ids, ide, jds, jde, kds, kde,         &
+                        ims, ime, jms, jme, kms, kme,         &
+                        grid%i_start(ij), grid%i_end(ij),     &
+                        grid%j_start(ij), grid%j_end(ij),     &
+                        k_start    , k_end                   )
+BENCH_END(sumflux_tim)
+
+         IF( config_flags%specified .or. config_flags%nested ) THEN
+
+BENCH_START(spec_bdynhyd_tim)
+           IF (config_flags%non_hydrostatic)  THEN
+             CALL spec_bdyupdate_ph( ph_save, grid%ph_2, ph_tend,     &
+                                     mu_tend, grid%muts,              &
+                                     grid%c1f, grid%c2f, dts_rk,      &
+                                     'h'         , config_flags,      &
+                                     grid%spec_zone,                  &
+                                     ids,ide, jds,jde, kds,kde,       &
+                                     ims,ime, jms,jme, kms,kme,       &
+                                     ips,ipe, jps,jpe, kps,kpe,       &
+                                     grid%i_start(ij), grid%i_end(ij),&
+                                     grid%j_start(ij), grid%j_end(ij),&
+                                     k_start    , k_end               )
+           ENDIF
+BENCH_END(spec_bdynhyd_tim)
+         ENDIF
+
+BENCH_START(cald_p_rho_tim)
+         CALL calc_p_rho( grid%al, grid%p, grid%ph_2,                 &
+                          grid%alt, grid%t_2, grid%t_save, c2a, pm1,  &
+                          grid%mu_2, grid%muts,                       &
+                          grid%c1h, grid%c2h, grid%c1f, grid%c2f,     &
+                          grid%c3h, grid%c4h, grid%c3f, grid%c4f,     &
+                          grid%znu, t0,                               &
+                          grid%rdnw, grid%dnw, grid%smdiv,            &
+                          config_flags%non_hydrostatic, iteration,    &
+                          ids, ide, jds, jde, kds, kde,     &
+                          ims, ime, jms, jme, kms, kme,     &
+                          grid%i_start(ij), grid%i_end(ij), &
+                          grid%j_start(ij), grid%j_end(ij), &
+                          k_start    , k_end               )
+BENCH_END(cald_p_rho_tim)
+
+       ENDDO
+       !$OMP END PARALLEL DO
+       IF( (config_flags%specified .or. config_flags%nested) .and. config_flags%non_hydrostatic ) THEN
+       !$OMP PARALLEL DO   &
+       !$OMP PRIVATE ( ij )
+       DO ij = 1 , grid%num_tiles
+             IF( config_flags%specified ) THEN
+               CALL zero_grad_bdy ( grid%w_2,                         &
+                                    'w'         , config_flags,       &
+                                    grid%spec_zone,                   &
+                                    ids,ide, jds,jde, kds,kde,        &
+                                    ims,ime, jms,jme, kms,kme,        &
+                                    ips,ipe, jps,jpe, kps,kpe,        &
+                                    grid%i_start(ij), grid%i_end(ij), &
+                                    grid%j_start(ij), grid%j_end(ij), &
+                                    k_start    , k_end                )
+             ELSE
+               CALL spec_bdyupdate ( grid%w_2, rw_tend, dts_rk,       &
+                                     'h'         , config_flags,      &
+                                     grid%spec_zone,                  &
+                                     ids,ide, jds,jde, kds,kde,       &
+                                     ims,ime, jms,jme, kms,kme,       &
+                                     ips,ipe, jps,jpe, kps,kpe,       &
+                                     grid%i_start(ij), grid%i_end(ij),&
+                                     grid%j_start(ij), grid%j_end(ij),&
+                                     k_start    , k_end               )
+             ENDIF
+       ENDDO
+       !$OMP END PARALLEL DO
+       ENDIF
+       ELSE
        !$OMP PARALLEL DO   &
        !$OMP PRIVATE ( ij )
        DO ij = 1 , grid%num_tiles
@@ -1651,6 +1998,7 @@ BENCH_END(cald_p_rho_tim)
 
        ENDDO
        !$OMP END PARALLEL DO
+       ENDIF   ! fused small-step tile loop
 
 #ifdef DM_PARALLEL
 !
@@ -2246,6 +2594,40 @@ BENCH_END(small_step_finish_tim)
 #endif
 #endif
 #endif
+       ! Scalar advection (advect_scalar, advect_scalar_pd) computes its fluxes on the tile plus a halo
+       ! row, so many thin tiles repeat work. These loops can run on fewer, merged 1-D tiles (results
+       ! do not depend on the tiling).
+       pdt_nthr = 1
+#ifdef _OPENMP
+       pdt_nthr = omp_get_max_threads()
+#endif
+       adt_req = config_flags%numtiles_scalar_adv
+       IF ( adt_req < 0 ) adt_req = 2*pdt_nthr
+       pdt_req = config_flags%numtiles_scalar_adv_last
+       IF ( pdt_req < 0 ) pdt_req = MAX( 2*pdt_nthr, grid%num_tiles/2 )
+       pdt_use = adt_req
+       IF ( rk_step == rk_order ) pdt_use = pdt_req
+       pdt_n = grid%num_tiles
+       IF ( ALLOCATED(pdt_is) ) DEALLOCATE(pdt_is, pdt_ie, pdt_js, pdt_je)
+       ALLOCATE(pdt_is(pdt_n), pdt_ie(pdt_n), pdt_js(pdt_n), pdt_je(pdt_n))
+       pdt_is(1:pdt_n) = grid%i_start(1:pdt_n)
+       pdt_ie(1:pdt_n) = grid%i_end(1:pdt_n)
+       pdt_js(1:pdt_n) = grid%j_start(1:pdt_n)
+       pdt_je(1:pdt_n) = grid%j_end(1:pdt_n)
+       IF ( pdt_use > 0 .AND. pdt_use < grid%num_tiles ) THEN
+         IF ( ALL(grid%i_start(1:grid%num_tiles) == grid%i_start(1)) .AND. &
+              ALL(grid%i_end(1:grid%num_tiles) == grid%i_end(1)) ) THEN
+           pdt_n = pdt_use
+           DO pdt_c = 1, pdt_n
+             pdt_a = (pdt_c-1)*grid%num_tiles/pdt_n + 1
+             pdt_b = pdt_c*grid%num_tiles/pdt_n
+             pdt_is(pdt_c) = grid%i_start(pdt_a)
+             pdt_ie(pdt_c) = grid%i_end(pdt_a)
+             pdt_js(pdt_c) = MINVAL(grid%j_start(pdt_a:pdt_b))
+             pdt_je(pdt_c) = MAXVAL(grid%j_end(pdt_a:pdt_b))
+           ENDDO
+         ENDIF
+       ENDIF
        moist_scalar_advance: IF (num_3d_m >= PARAM_FIRST_SCALAR )  THEN
 
          moist_variable_loop: DO im = PARAM_FIRST_SCALAR, num_3d_m
@@ -2257,7 +2639,7 @@ BENCH_END(small_step_finish_tim)
 
              !$OMP PARALLEL DO   &
              !$OMP PRIVATE ( ij, tenddec )
-             moist_tile_loop_1: DO ij = 1 , grid%num_tiles
+             moist_tile_loop_1: DO ij = 1 , pdt_n
 
                CALL wrf_debug ( 200 , ' call rk_scalar_tend' )
 #ifdef CORDEXDIAG
@@ -2294,8 +2676,8 @@ BENCH_START(rk_scalar_tend_tim)
                            config_flags%moist_mix6_off,                      &
                            ids, ide, jds, jde, kds, kde,     &
                            ims, ime, jms, jme, kms, kme,     &
-                           grid%i_start(ij), grid%i_end(ij), &
-                           grid%j_start(ij), grid%j_end(ij), &
+                           pdt_is(ij), pdt_ie(ij), &
+                           pdt_js(ij), pdt_je(ij), &
                            k_start    , k_end               )
 
                IF( rk_step == 1 .AND. config_flags%use_q_diabatic == 1 )THEN
@@ -2308,8 +2690,8 @@ BENCH_START(rk_scalar_tend_tim)
                            moist_tend(ims,kms,jms,im),       &
                            ids, ide, jds, jde, kds, kde,     &
                            ims, ime, jms, jme, kms, kme,     &
-                           grid%i_start(ij), grid%i_end(ij), &
-                           grid%j_start(ij), grid%j_end(ij), &
+                           pdt_is(ij), pdt_ie(ij), &
+                           pdt_js(ij), pdt_je(ij), &
                            k_start    , k_end               )
                ENDIF
                ENDIF
@@ -2333,8 +2715,8 @@ BENCH_START(rlx_bdy_scalar_tim)
                                      ids,ide, jds,jde, kds,kde,  & ! domain dims
                                      ims,ime, jms,jme, kms,kme,  & ! memory dims
                                      ips,ipe, jps,jpe, kps,kpe,  & ! patch  dims
-                                     grid%i_start(ij), grid%i_end(ij),      &
-                                     grid%j_start(ij), grid%j_end(ij),      &
+                                     pdt_is(ij), pdt_ie(ij),      &
+                                     pdt_js(ij), pdt_je(ij),      &
                                      k_start, k_end                        )
 
                    CALL spec_bdy_scalar  ( moist_tend(ims,kms,jms,im),                &
@@ -2347,8 +2729,8 @@ BENCH_START(rlx_bdy_scalar_tim)
                                      ids,ide, jds,jde, kds,kde,  & ! domain dims
                                      ims,ime, jms,jme, kms,kme,  & ! memory dims
                                      ips,ipe, jps,jpe, kps,kpe,  & ! patch  dims
-                                     grid%i_start(ij), grid%i_end(ij),          &
-                                     grid%j_start(ij), grid%j_end(ij),          &
+                                     pdt_is(ij), pdt_ie(ij),          &
+                                     pdt_js(ij), pdt_je(ij),          &
                                      k_start, k_end                               )
                  ENDIF
                ENDIF
@@ -2948,7 +3330,7 @@ BENCH_END(tracer_adv_tim)
        scalar_variable_loop: do is = PARAM_FIRST_SCALAR, num_3d_s
          !$OMP PARALLEL DO   &
          !$OMP PRIVATE ( ij, tenddec )
-         scalar_tile_loop_1: DO ij = 1 , grid%num_tiles
+         scalar_tile_loop_1: DO ij = 1 , pdt_n
 
            CALL wrf_debug ( 200 , ' call rk_scalar_tend' )
            tenddec = .false.
@@ -2975,8 +3357,8 @@ BENCH_END(tracer_adv_tim)
                                  config_flags%scalar_mix6_off,                    &
                                  ids, ide, jds, jde, kds, kde,     &
                                  ims, ime, jms, jme, kms, kme,     &
-                                 grid%i_start(ij), grid%i_end(ij), &
-                                 grid%j_start(ij), grid%j_end(ij), &
+                                 pdt_is(ij), pdt_ie(ij), &
+                                 pdt_js(ij), pdt_je(ij), &
                                  k_start    , k_end               )
 
            IF( rk_step == 1 ) THEN
@@ -2997,8 +3379,8 @@ BENCH_END(tracer_adv_tim)
                                        ids,ide, jds,jde, kds,kde,                              &
                                        ims,ime, jms,jme, kms,kme,                              &
                                        ips,ipe, jps,jpe, kps,kpe,                              &
-                                       grid%i_start(ij), grid%i_end(ij),                       &
-                                       grid%j_start(ij), grid%j_end(ij),                       &
+                                       pdt_is(ij), pdt_ie(ij),                       &
+                                       pdt_js(ij), pdt_je(ij),                       &
                                        k_start, k_end                                          )
 
                CALL spec_bdy_scalar  ( scalar_tend(ims,kms,jms,is),                            &
@@ -3011,8 +3393,8 @@ BENCH_END(tracer_adv_tim)
                                        ids,ide, jds,jde, kds,kde,                              &
                                        ims,ime, jms,jme, kms,kme,                              &
                                        ips,ipe, jps,jpe, kps,kpe,                              &
-                                       grid%i_start(ij), grid%i_end(ij),                       &
-                                       grid%j_start(ij), grid%j_end(ij),                       &
+                                       pdt_is(ij), pdt_ie(ij),                       &
+                                       pdt_js(ij), pdt_je(ij),                       &
                                        k_start, k_end                                          )
 
              ENDIF

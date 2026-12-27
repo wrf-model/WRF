@@ -396,6 +396,11 @@ Namelist variables for controlling the automatic moving nest:
  tile_sz_y                           = 0,       ! number of points in tile y direction
                                                   can be determined automatically
  numtiles                            = 1,       ! number of tiles per patch (alternative to above two items)
+ numtiles_scalar_adv                 = -1,      ! tiles for the scalar advection loops of RK substeps 1..n-1, made by
+                                                  merging consecutive 1-D (row) tiles (fewer redundant flux rows)
+                                                  -1: automatic, 2 x OpenMP threads; 0: use the normal tiles
+ numtiles_scalar_adv_last            = -1,      ! same for the last RK substep (positive-definite advection)
+                                                  -1: automatic, max(2 x OpenMP threads, numtiles/2); 0: normal tiles
  nproc_x                             = -1,      ! number of processors in x for decomposition
  nproc_y                             = -1,      ! number of processors in y for decomposition
                                                   -1: code will do automatic decomposition

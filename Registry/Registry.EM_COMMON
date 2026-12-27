@@ -2351,6 +2351,8 @@ rconfig   integer numtiles                namelist,domains	1             1      
 rconfig   integer numtiles_inc            namelist,domains	1             0       -      "numtiles_inc"          ""      ""
 rconfig   integer numtiles_x              namelist,domains	1             0       -      "numtiles_x"            ""      ""
 rconfig   integer numtiles_y              namelist,domains	1             0       -      "numtiles_y"            ""      ""
+rconfig   integer numtiles_scalar_adv     namelist,domains	1            -1       -      "numtiles_scalar_adv"      "tiles for scalar advection, RK substeps 1..n-1 (-1 auto, 0 numtiles)"  ""
+rconfig   integer numtiles_scalar_adv_last namelist,domains	1            -1       -      "numtiles_scalar_adv_last" "tiles for scalar advection, last RK substep (-1 auto, 0 numtiles)"  ""
 rconfig   integer tile_strategy           namelist,domains	1             0       -      "tile_strategy"         ""      ""
 rconfig   integer nproc_x                 namelist,domains	1             -1      -      "nproc_x"              "-1 means not set"      ""
 rconfig   integer nproc_y		  namelist,domains	1             -1      -      "nproc_y"              "-1 means not set"      ""

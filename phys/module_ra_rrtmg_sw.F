@@ -2665,6 +2665,7 @@
             denom = 1._rb
             if (zg .ne. 1._rb) denom = (1._rb - (1._rb - zw) * (zg / (1._rb - zg))**2)
             if (zw .gt. 0._rb .and. denom .ne. 0._rb) zwo = zw / denom
+            if (zg .ge. 0.5_rb) zwo = zw
 
             if (zwo >= zwcrit) then
 ! Conservative scattering

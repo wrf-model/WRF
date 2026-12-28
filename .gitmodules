@@ -22,3 +22,6 @@
 [submodule "phys/TEMPO"]
 	path = phys/TEMPO
 	url = https://github.com/NCAR/TEMPO.git
+[submodule "phys/NSSL-MP"]
+	path = phys/NSSL-MP
+	url = https://github.com/ufs-community/NSSL-MP.git

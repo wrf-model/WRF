@@ -4642,7 +4642,7 @@ CALL lsm_mosaic_init(IVGTYP,config_flags%ISWATER,config_flags%ISURBAN,config_fla
    REAL, DIMENSION(ims:ime,kms:kme,jms:jme, num_sc), INTENT(INOUT):: scalar    !  G. Thompson
 
    type(ty_tempo_cfgs) :: tempo_cfgs ! for tempo
-   logical :: config_tempo_aerosolaware, config_tempo_hailaware
+   logical :: config_tempo_aerosolaware, config_tempo_hailaware, config_tempo_hailhyperaware
 ! Local
    INTEGER :: i, j, itf, jtf
    REAL, DIMENSION(20) :: nssl_params
@@ -4776,8 +4776,11 @@ CALL lsm_mosaic_init(IVGTYP,config_flags%ISWATER,config_flags%ISURBAN,config_fla
          config_tempo_hailaware = .false.
          if (config_flags%tempo_aerosolaware == 1) config_tempo_aerosolaware = .true.
          if (config_flags%tempo_hailaware == 1) config_tempo_hailaware = .true.
+         ! tempo_init turns hail-hyperaware off when hail-aware is off
+         config_tempo_hailhyperaware = (config_flags%tempo_hailhyperaware == 1)
          CALL tempo_init(aerosolaware_flag=config_tempo_aerosolaware, &
-             hailaware_flag=config_tempo_hailaware, tempo_cfgs=tempo_cfgs)
+             hailaware_flag=config_tempo_hailaware,                   &
+             hailhyperaware_flag=config_tempo_hailhyperaware, tempo_cfgs=tempo_cfgs)
 
      CASE (MORR_TWO_MOMENT)
          CALL morr_two_moment_init( config_flags%morr_rimed_ice )

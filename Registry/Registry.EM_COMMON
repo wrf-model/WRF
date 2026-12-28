@@ -2446,6 +2446,7 @@ rconfig   integer  nssl_ssat_output       namelist,physics      1             0 
 
 rconfig   integer  tempo_aerosolaware     namelist,physics      1             0       rh       "TEMPO aerosol-aware flag"  ""      ""
 rconfig   integer  tempo_hailaware        namelist,physics      1             0       rh       "TEMPO hail-aware flag"  ""      ""
+rconfig   integer  tempo_hailhyperaware   namelist,physics      1             1       rh       "TEMPO hail-hyperaware flag (graupel/hail split), used only when tempo_hailaware=1"  ""      ""
 
 rconfig   integer     CCNTY               namelist,physics      1            2        rh       "Aerosol background type for NTU microphysics"  ""   ""
 

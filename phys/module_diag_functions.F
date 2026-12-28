@@ -798,8 +798,8 @@ CONTAINS
             !~ Found trapping pressure: up, middle, down.
             !~ We are doing first order interpolation.  
             !  ------------------------------------------
-            lidxu = -dTvK ( k ) * ( pu / 100000. ) ** (Rd/Cp)
-            lidxd = -dTvK ( k-1 ) * ( pd / 100000. ) ** (Rd/Cp)
+            lidxu = -dTvK ( k )
+            lidxd = -dTvK ( k-1 )
             lidx = ( lidxu * (pm-pd) + lidxd * (pu-pm) ) / (pu-pd)
             EXIT
 
@@ -1195,7 +1195,7 @@ CONTAINS
     !~ Compute dummy terms
     !  -------------------
     gamma = 0.00066 * ( p / REAL (1000) )
-    delta = REAL ( 4098 ) * ( vapr / REAL(1000) )  / ( (tC+237.3)**2 )
+    delta = REAL ( 4098 ) * ( vapr / REAL(1000) )  / ( (tdC+237.3)**2 )
 
     !~ Compute the wet bulb temperature
     !  --------------------------------

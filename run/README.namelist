@@ -531,6 +531,10 @@ use_rap_aero_icbc                   = .false.   ! Set to .true. to ingest real-t
                                          3  ! continental average, for ntu3m
                                          4  ! continental urban, for ntu3m
                                      = 88, TEMPO (Thompson-Eidhammer Microphysics Parameterization for Operations)
+ tempo_aerosolaware                    = 0  ! for TEMPO, 0: not aerosol-aware (default), 1: aerosol-aware (predicts nwfa, nifa)
+ tempo_hailaware                       = 0  ! for TEMPO, 0: not hail-aware (default), 1: hail-aware (predicts graupel number and volume)
+ tempo_hailhyperaware                  = 1  ! for TEMPO with tempo_hailaware = 1, 1: split graupel/hail and run simple hail physics (default),
+                                            ! 0: hail-aware graupel without the graupel/hail split; ignored when tempo_hailaware = 0
                                      = 95, Ferrier (old Eta) microphysics
                                      = 96, Madwrf
                                      = 97, Goddard GCE scheme (also uses gsfcgce_hail, gsfcgce_2ice)

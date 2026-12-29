@@ -3271,6 +3271,7 @@ mediation_feedback_domain.o: \
 
 
 mediation_force_domain.o: \
+	module_model_constants.o \
 	../frame/module_domain.o \
 	../frame/module_configure.o 
 

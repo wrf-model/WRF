@@ -88,7 +88,7 @@
     :: i, j, k, ktf, ktes1, ktes2, i_start, i_end, j_start, j_end
 
     REAL  &
-    :: tmp, tmpzx, tmpzy, tmpzeta_z, cft1, cft2
+    :: tmp, tmpzx, tmpzy, tmpzeta_z, cft1, cft2, ub, vb, dmapx, dmapy
 
     REAL, DIMENSION( its:ite, jts:jte )  &
     :: mm, zzavg, zeta_zd12
@@ -328,6 +328,40 @@
     END DO
 
 ! End calculation of defor22.
+!-----------------------------------------------------------------------
+
+!-----------------------------------------------------------------------
+! Correct the map-factor terms of defor11 and defor22.  With
+! A = my * d(ln mx)/dY and B = mx * d(ln my)/dX the deformations are
+!   defor11 = 2 * ( mx * du/dX - v * A )
+!   defor22 = 2 * ( my * dv/dY - u * B )
+! The div-style forms above subtract u * B in defor11 and v * A in
+! defor22 instead.  Their sum, and so div, is right; each alone is not.
+! v is zero at the poles, so the row next to a pole uses its other v.
+
+    DO j = j_start, j_end
+    DO k = kts, ktf
+    DO i = i_start, i_end
+      ub    = 0.5 * ( u(i,k,j) + u(i+1,k,j) )
+      dmapx = 1.0 / msfuy(i+1,j) - 1.0 / msfuy(i,j)
+      IF ( config_flags%polar .AND. ( j == jds ) ) THEN
+        vb    = v(i,k,j+1)
+        dmapy = 1.0 / msfvx(i,j+1)
+      ELSE IF ( config_flags%polar .AND. ( j == jde-1 ) ) THEN
+        vb    = v(i,k,j)
+        dmapy = - 1.0 / msfvx(i,j)
+      ELSE
+        vb    = 0.5 * ( v(i,k,j) + v(i,k,j+1) )
+        dmapy = 1.0 / msfvx(i,j+1) - 1.0 / msfvx(i,j)
+      END IF
+      tmp = 2.0 * mm(i,j) * ( rdy * vb * dmapy - rdx * ub * dmapx )
+      defor11(i,k,j) = defor11(i,k,j) + tmp
+      defor22(i,k,j) = defor22(i,k,j) - tmp
+    END DO
+    END DO
+    END DO
+
+! End of the map-factor terms of defor11 and defor22.
 !-----------------------------------------------------------------------
 
 !-----------------------------------------------------------------------
@@ -600,6 +634,12 @@
 ! Here adding v^ terms:
 !    m^2 * (partial dv^/dX + partial dpsi/dx * partial dv^/dpsi)
 
+! Also correct the sign of the map-factor terms.  With A and B as for
+! defor11 and defor22,
+!   defor12 = my * du/dY + mx * dv/dX + u * A + v * B
+! The curl-style forms have - u * A - v * B, which is right for the
+! rotation (nba_rij) but not for the deformation.
+
   IF ( config_flags%sfs_opt .GT. 0 ) THEN ! NBA--
 
 !JDM____________________________________________________________________
@@ -624,7 +664,11 @@
 
       defor12(i,k,j) = defor12(i,k,j) +  &
                        mm(i,j) * (  &
-                       rdx * ( hat(i,k,j) - hat(i-1,k,j) ) - tmp1(i,k,j) )
+                       rdx * ( hat(i,k,j) - hat(i-1,k,j) ) - tmp1(i,k,j) -  &
+                       rdy * ( u(i,k,j) + u(i,k,j-1) ) *  &
+                       ( 1.0 / msfux(i,j) - 1.0 / msfux(i,j-1) ) -  &
+                       rdx * ( v(i,k,j) + v(i-1,k,j) ) *  &
+                       ( 1.0 / msfvy(i,j) - 1.0 / msfvy(i-1,j) ) )
     END DO
     END DO
     END DO
@@ -678,7 +722,11 @@
     DO i = i_start, i_end
       defor12(i,k,j) = defor12(i,k,j) +  &
                        mm(i,j) * (  &
-                       rdx * ( hat(i,k,j) - hat(i-1,k,j) ) - tmp1(i,k,j) )
+                       rdx * ( hat(i,k,j) - hat(i-1,k,j) ) - tmp1(i,k,j) -  &
+                       rdy * ( u(i,k,j) + u(i,k,j-1) ) *  &
+                       ( 1.0 / msfux(i,j) - 1.0 / msfux(i,j-1) ) -  &
+                       rdx * ( v(i,k,j) + v(i-1,k,j) ) *  &
+                       ( 1.0 / msfvy(i,j) - 1.0 / msfvy(i-1,j) ) )
     END DO
     END DO
     END DO

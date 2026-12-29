@@ -864,7 +864,7 @@ CONTAINS
    LOGICAL :: flag_bep
    LOGICAL :: flag_myjsfc
    LOGICAL :: flag_qv, flag_qc, flag_qr, flag_qi, flag_qs, flag_qg, &
-      flag_qnc,flag_qni, flag_qnwfa, flag_qnifa, flag_qnbca
+              flag_qnc,flag_qni, flag_qnwfa, flag_qnifa, flag_qnbca
    LOGICAL, parameter:: flag_qoz=.false.
    CHARACTER*256 :: message
    REAL    :: next_bl_time
@@ -1721,7 +1721,7 @@ CONTAINS
 #if (WRF_CHEM == 1)
                    &mix_chem=mynn_chem_vertmx,                           &
                    &chem3d=chem,vd3d=vd(:,kts,:,:),                      &
-                   &nchem=nchem,ndvel=ndvel,num_vert_mix=num_vert_mix,   &
+                   &nchem=nchem,ndvel=ndvel,                             &
 !                   &FRP_MEAN=FRP_MEAN,EMIS_ANT_NO=EMIS_ANT_NO,           & !to be included soon
 !                   &enh_mix=enh_vermix,                                  & !to be included soon
 #endif

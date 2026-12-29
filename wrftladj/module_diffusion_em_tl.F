@@ -43,7 +43,7 @@
  REAL,DIMENSION(ims:ime,kms:kme,jms:jme,n_nba_rij) :: nba_rij,g_nba_rij
  INTEGER :: i,j,k,ktf,ktes1,ktes2,i_start,i_end,j_start,j_end
  REAL :: tmp,g_tmp,tmpzx,g_tmpzx,tmpzy,g_tmpzy,tmpzeta_z,g_tmpzeta_z,cft1, &
- g_cft1,cft2,g_cft2
+ g_cft1,cft2,g_cft2,ub,g_ub,vb,g_vb,dmapx,dmapy
  REAL,DIMENSION(its:ite,jts:jte) :: mm,g_mm,zzavg,g_zzavg,zeta_zd12,g_zeta_zd12
  REAL,DIMENSION(its-2:ite+2,kts:kte,jts-2:jte+2) :: tmp1,g_tmp1,hat,g_hat, &
  hatavg,g_hatavg
@@ -289,6 +289,43 @@
 
  g_defor22(i,k,j) =2.0*g_tmp1(i,k,j)
  defor22(i,k,j) =2.0*tmp1(i,k,j)
+
+ ENDDO
+ ENDDO
+ ENDDO
+
+! Map-factor terms of defor11 and defor22, see cal_deform_and_div
+
+ DO j =j_start,j_end
+ DO k =kts,ktf
+ DO i =i_start,i_end
+
+ g_ub =0.5*(g_u(i,k,j) +g_u(i+1,k,j))
+ ub =0.5*(u(i,k,j) +u(i+1,k,j))
+ dmapx =1.0/msfuy(i+1,j) -1.0/msfuy(i,j)
+
+ IF( config_flags%polar .AND. (j .EQ. jds) ) THEN
+ g_vb =g_v(i,k,j+1)
+ vb =v(i,k,j+1)
+ dmapy =1.0/msfvx(i,j+1)
+ ELSE IF( config_flags%polar .AND. (j .EQ. jde-1) ) THEN
+ g_vb =g_v(i,k,j)
+ vb =v(i,k,j)
+ dmapy =-1.0/msfvx(i,j)
+ ELSE
+ g_vb =0.5*(g_v(i,k,j) +g_v(i,k,j+1))
+ vb =0.5*(v(i,k,j) +v(i,k,j+1))
+ dmapy =1.0/msfvx(i,j+1) -1.0/msfvx(i,j)
+ END IF
+
+ g_tmp =2.0*mm(i,j)*(rdy*g_vb*dmapy -rdx*g_ub*dmapx)
+ tmp =2.0*mm(i,j)*(rdy*vb*dmapy -rdx*ub*dmapx)
+
+ g_defor11(i,k,j) =g_defor11(i,k,j) +g_tmp
+ defor11(i,k,j) =defor11(i,k,j) +tmp
+
+ g_defor22(i,k,j) =g_defor22(i,k,j) -g_tmp
+ defor22(i,k,j) =defor22(i,k,j) -tmp
 
  ENDDO
  ENDDO
@@ -551,6 +588,14 @@
  +g_mm(i,j)*(rdx*(hat(i,k,j) -hat(i-1,k,j)) -tmp1(i,k,j)) 
  Tmpv1 =mm(i,j)*(rdx*(hat(i,k,j) -hat(i-1,k,j)) -tmp1(i,k,j))
 
+! With the map-factor terms of defor12, see cal_deform_and_div
+ g_Tmpv1 =g_Tmpv1 -mm(i,j)*(rdy*(g_u(i,k,j) +g_u(i,k,j-1)) &
+*(1.0/msfux(i,j) -1.0/msfux(i,j-1)) +rdx*(g_v(i,k,j) +g_v(i-1,k,j)) &
+*(1.0/msfvy(i,j) -1.0/msfvy(i-1,j)))
+ Tmpv1 =Tmpv1 -mm(i,j)*(rdy*(u(i,k,j) +u(i,k,j-1)) &
+*(1.0/msfux(i,j) -1.0/msfux(i,j-1)) +rdx*(v(i,k,j) +v(i-1,k,j)) &
+*(1.0/msfvy(i,j) -1.0/msfvy(i-1,j)))
+
  g_defor12(i,k,j) =g_defor12(i,k,j) +g_Tmpv1
  defor12(i,k,j) =defor12(i,k,j) +Tmpv1
 
@@ -627,6 +672,14 @@
  g_Tmpv1 =mm(i,j)*(rdx*(g_hat(i,k,j) -g_hat(i-1,k,j)) -g_tmp1(i,k,j)) &
  +g_mm(i,j)*(rdx*(hat(i,k,j) -hat(i-1,k,j)) -tmp1(i,k,j)) 
  Tmpv1 =mm(i,j)*(rdx*(hat(i,k,j) -hat(i-1,k,j)) -tmp1(i,k,j))
+
+! With the map-factor terms of defor12, see cal_deform_and_div
+ g_Tmpv1 =g_Tmpv1 -mm(i,j)*(rdy*(g_u(i,k,j) +g_u(i,k,j-1)) &
+*(1.0/msfux(i,j) -1.0/msfux(i,j-1)) +rdx*(g_v(i,k,j) +g_v(i-1,k,j)) &
+*(1.0/msfvy(i,j) -1.0/msfvy(i-1,j)))
+ Tmpv1 =Tmpv1 -mm(i,j)*(rdy*(u(i,k,j) +u(i,k,j-1)) &
+*(1.0/msfux(i,j) -1.0/msfux(i,j-1)) +rdx*(v(i,k,j) +v(i-1,k,j)) &
+*(1.0/msfvy(i,j) -1.0/msfvy(i-1,j)))
 
  g_defor12(i,k,j) =g_defor12(i,k,j) +g_Tmpv1
  defor12(i,k,j) =defor12(i,k,j) +Tmpv1

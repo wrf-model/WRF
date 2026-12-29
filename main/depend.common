@@ -670,8 +670,17 @@ module_bl_mynnedmf.o: \
 	module_bl_mynnedmf_common.o
 
 
+module_bl_mynnedmf_diags.o: \
+	module_bl_mynnedmf_common.o
+
+
+module_bl_mynnedmf_3dtke.o: \
+	module_bl_mynnedmf_common.o
+
+
 module_bl_mynnedmf_driver.o: \
 	module_bl_mynnedmf.o \
+	module_bl_mynnedmf_diags.o \
 	module_bl_mynnedmf_common.o
 
 
@@ -4112,6 +4121,7 @@ module_damping_em.o: \
 
 
 module_diffusion_em.o: \
+	../phys/module_bl_mynnedmf_3dtke.o \
 	../share/module_bc.o \
 	module_big_step_utilities_em.o \
 	../share/module_model_constants.o 

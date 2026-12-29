@@ -53,7 +53,8 @@ CONTAINS
                                     vertical_diffusion_2, horizontal_diffusion_2, calculate_km_kh, &
                                     tke_rhs, cal_helicity, &
                                     nonlocal_flux,meso_length_scale,free_atmos_length, &
-                                    vertical_diffusion_implicit !XZ 
+                                    vertical_diffusion_implicit, & !XZ 
+                                    mynn_3dtke_scales, mynn_3dtke_standalone
     USE module_em, ONLY : calculate_phy_tend
     USE module_fddaobs_driver, ONLY : fddaobs_driver
     USE module_bc, ONLY : set_physical_bc3d, set_physical_bc2d
@@ -612,6 +613,19 @@ BENCH_START(calc_tke_tim)
                                   grid%i_start(ij), grid%i_end(ij),              &
                                   grid%j_start(ij), grid%j_end(ij),              &
                                   k_start, k_end  ) 
+         ELSE IF( config_flags%diff_opt .eq. 2 .and. mynn_3dtke_standalone(config_flags) ) THEN
+           CALL mynn_3dtke_scales(config_flags,grid%nlflux,grid%gamu,grid%gamv,  &
+                                  grid%pblh,grid%kpbl,grid%dlk,grid%elmin,       &
+                                  grid%dx,grid%dy,grid%ust,grid%hfx,grid%br,     &
+                                  grid%rmol,grid%wspd,ep_1,                      &
+                                  grid%u_phy,grid%v_phy,th_phy,grid%rho,         &
+                                  grid%tke_2,p8w,t8w,moist,num_moist,            &
+                                  grid%msftx,grid%msfty,grid%rdzw,grid%rdz,      &
+                                  ids, ide, jds, jde, kds, kde,                  &
+                                  ims, ime, jms, jme, kms, kme,                  &
+                                  grid%i_start(ij), grid%i_end(ij),              &
+                                  grid%j_start(ij), grid%j_end(ij),              &
+                                  k_start, k_end  )
          ENDIF
 !!
 
@@ -631,6 +645,7 @@ BENCH_START(calc_tke_tim)
                                  grid%msftx, grid%msfty,                                &
                                  grid%zx, grid%zy,                                      &
                                  grid%pblh, grid%dlk, grid%xkmv_meso,                   &  
+                                 grid%dku3d_h, grid%dku3d_e, grid%qke, grid%def_2,      &
                                  ids,ide, jds,jde, kds,kde,                             &
                                  ims,ime, jms,jme, kms,kme,                             &
                                  grid%i_start(ij), grid%i_end(ij),                      &
@@ -902,7 +917,7 @@ to see if perturbation of moist potential temperature is OK.
 #endif
 
        IF( config_flags%diff_opt .eq. 2 .and. ( config_flags%km_opt .eq. 2 .or. &
-           config_flags%km_opt .eq. 5 ) ) THEN  ! XZ
+           config_flags%km_opt .eq. 5 .or. mynn_3dtke_standalone(config_flags) ) ) THEN  ! XZ
 
 BENCH_START(tke_rhs_tim)
          !$OMP PARALLEL DO   &
@@ -1025,7 +1040,7 @@ BENCH_END(tke_rhs_tim)
          IF (config_flags%bl_pbl_physics .eq. 0) THEN
 
 !XZ    implicit solver for vertical diffusion tendency
-         IF( config_flags%km_opt .eq. 5 ) THEN
+         IF( config_flags%km_opt .eq. 5 .or. mynn_3dtke_standalone(config_flags) ) THEN
               !$OMP PARALLEL DO   &
               !$OMP PRIVATE ( ij )
               DO ij = 1 , grid%num_tiles
@@ -1096,7 +1111,7 @@ BENCH_START(hor_diff_tim)
 
            CALL wrf_debug ( 200 , ' call horizontal_diffusion_2' )
            CALL horizontal_diffusion_2( t_tendf, ru_tendf, rv_tendf, rw_tendf, &
-                                      tke_tend,                              &
+                                      tke_tend, grid%def_3, grid%mut, grid%c1h, grid%c2h, &
                                       moist_tend, num_moist,                  &
                                       chem_tend, num_chem,                   &
                                       scalar_tend, num_scalar,                 &

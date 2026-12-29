@@ -748,6 +748,18 @@ To overwrite the cu_physics option for a second nest, set
    km_opt         = 5, 
  /
 
+** Using the 3D-TKE scheme blended with the MYNN-EDMF (km_opt = 6 is set by bl_mynn_3dtke = 1):
+ &physics
+   bl_pbl_physics = 5,
+   bl_mynn_3dtke  = 1,
+ /
+ &dynamics
+   diff_opt       = 2,
+   km_opt         = 6,
+ /
+** The stand-alone 3D-TKE scheme can also be used with km_opt = 6 (bl_pbl_physics = 0, bl_mynn_3dtke = 0),
+   which is the same as km_opt = 5.
+
 
 ** Using lightning option
  &physics

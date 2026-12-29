@@ -128,7 +128,8 @@ wrf : framework_only
 	fi
 	@if [ \( ! -f phys/module_bl_mynnedmf.F \) -o \
 	    \( ! -f phys/module_bl_mynnedmf_driver.F \) -o \
-	    \( ! -f phys/module_bl_mynnedmf_common.F \) ] ; then \
+	    \( ! -f phys/module_bl_mynnedmf_common.F \) -o \
+	    \( ! -f phys/module_bl_mynnedmf_3dtke.F \) ] ; then \
 	  echo " " ; \
 	  echo "------------------------------------------------------------------------------" ; \
 	  echo "Error Error Error MYNN-EDMF submodule files not populating WRF directories" ; \

@@ -429,6 +429,7 @@ target_sources(
 
                   # MYNN-EDMF
                   MYNN-EDMF/module_bl_mynnedmf.F90
+                  MYNN-EDMF/module_bl_mynnedmf_3dtke.F90
                   MYNN-EDMF/WRF/module_bl_mynnedmf_common.F90
                   MYNN-EDMF/WRF/module_bl_mynnedmf_driver.F90
 

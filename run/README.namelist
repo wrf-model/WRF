@@ -1639,6 +1639,13 @@ The following are for observation nudging:
                                                   5 = SMS-3DTKE scale-adaptive LES/PBL scheme. It must be
                                                       used with diff_opt = 2. PBL schemes must be turned off
                                                       (bl_pbl_physics=0). It can work with sf_sfclay_physics = 1, 5, 91.
+                                                  6 = SMS-3DTKE with optional MYNN-EDMF coupling. Requires diff_opt = 2.
+                                                      With bl_pbl_physics=0 and bl_mynn_3dtke=0, it uses the same
+                                                      stand-alone solver as km_opt=5. With bl_pbl_physics=5,
+                                                      bl_mynn_3dtke=1 selects km_opt=6 automatically. MYNN then
+                                                      advances TKE and handles vertical mixing. WRF uses the MYNN
+                                                      horizontal diffusivities and returns horizontal deformation
+                                                      and TKE transport to MYNN for the next time step.
  damp_opt                            = 0,	! upper level damping flag 
                                                   0 = without damping
                                                   1 = with diffusive damping, maybe used for real-data cases 

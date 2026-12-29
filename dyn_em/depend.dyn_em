@@ -36,6 +36,7 @@ module_big_step_utilities_em.o: \
 module_damping_em.o: ../frame/module_wrf_error.o
 
 module_diffusion_em.o:  module_big_step_utilities_em.o \
+		../phys/module_bl_mynnedmf_3dtke.o \
 		../frame/module_configure.o  \
 		../frame/module_state_description.o \
 		../share/module_model_constants.o \

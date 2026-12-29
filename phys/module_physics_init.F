@@ -4643,12 +4643,13 @@ CALL lsm_mosaic_init(IVGTYP,config_flags%ISWATER,config_flags%ISURBAN,config_fla
 
    type(ty_tempo_cfgs) :: tempo_cfgs ! for tempo
    logical :: config_tempo_aerosolaware, config_tempo_hailaware
+   logical, external :: wrf_dm_on_monitor
 ! Local
    INTEGER :: i, j, itf, jtf
    REAL, DIMENSION(20) :: nssl_params
    INTEGER    :: nssl_ipelec_tmp, nssl_ipconc
    logical :: nssl_density_on
-   INTEGER    :: i_err
+   INTEGER    :: i_err,irank
 
 ! To accommodate shared physics
    character*256 :: errmsg
@@ -4856,7 +4857,7 @@ CALL lsm_mosaic_init(IVGTYP,config_flags%ISWATER,config_flags%ISURBAN,config_fla
        nssl_params(12) = config_flags%nssl_isaund
        nssl_params(13) = 0 ! reserved
        nssl_params(14) = 0 ! reserved
-       nssl_params(15) = 0 ! reserved
+       nssl_params(15) = config_flags%nssl_alphar
        
        IF ( config_flags%nssl_2moment_on == 0 ) THEN
          nssl_ipconc = 0
@@ -4868,16 +4869,28 @@ CALL lsm_mosaic_init(IVGTYP,config_flags%ISWATER,config_flags%ISURBAN,config_fla
          ENDIF
        ENDIF
 
+         IF ( wrf_dm_on_monitor() ) THEN
+           irank = 0
+         ELSE
+           irank = 1
+         ENDIF
          IF ( config_flags % nssl_ccn_on > 0 ) THEN
             ccn_conc = config_flags%nssl_cccn/1.225 ! set this to have correct boundary conditions
          ENDIF
+         errflg = 0
          CALL nssl_2mom_init(nssl_params=nssl_params,ipctmp=nssl_ipconc,mixphase=0, &
            nssl_density_on=(config_flags%nssl_density_on > 0),                      &
            nssl_hail_on=config_flags%nssl_hail_on > 0,                              &
            nssl_ccn_on=( config_flags%nssl_ccn_on > 0 ),                            &
            nssl_icdx=config_flags%nssl_icdx,                                        &
            nssl_icdxhl=config_flags%nssl_icdxhl,                                    &
-           ccn_is_ccna=config_flags%nssl_ccn_is_ccna)
+           ccn_is_ccna=config_flags%nssl_ccn_is_ccna,                               &
+           namelist_filename='namelist.input',                                      &
+           mpiroot=0, myrank=irank,errmsg=errmsg,errflg=errflg)
+           
+         IF ( errflg /= 0 ) THEN
+           call wrf_error_fatal( errmsg )
+         ENDIF
 #endif
 #if (EM_CORE==1)
      CASE (CAMMGMPSCHEME) ! CAM5's microphysics

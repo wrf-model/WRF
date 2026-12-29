@@ -508,6 +508,13 @@ submodules :
 	else \
 		echo No action required for TEMPO submodule ; \
 	fi
+	@if [ \( ! -f module_mp_nssl_2mom.F90 \) ] ; then \
+		   echo Pulling in NSSL-MP submodule ; \
+		( cd .. ; git submodule update --init --recursive ) ; \
+		ln -sf NSSL-MP/module_mp_nssl_2mom.F90 module_mp_nssl_2mom.F90 ; \
+	else \
+		echo No action required for NSSL-MP submodule ; \
+    fi
 
 clean:
 	@ echo 'use the clean script'

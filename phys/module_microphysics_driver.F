@@ -816,6 +816,11 @@ REAL, DIMENSION( ims:ime, kms:kme, jms:jme ),                        &
    REAL :: constants_irrigation,tloc,irr_start,phase
    INTEGER, OPTIONAL, DIMENSION( ims:ime , jms:jme ), INTENT(INOUT) :: irr_rand_field
 
+   integer :: ntmul,itimesteptmp
+   real, parameter    :: dtpmax = 60. ! allow up to dt=75 (1.25*60)
+   real    :: dtptmp
+   logical :: diagflagtmp
+
 ! To accommodate shared physics
    character*256 :: errmsg
    integer :: errflg
@@ -2174,9 +2179,26 @@ REAL, DIMENSION( ims:ime, kms:kme, jms:jme ),                        &
 #endif
              PRESENT ( W      ) ) THEN
              
+         IF ( dt > 1.25001*dtpmax ) THEN
+            ntmul = Max(2, Nint( dt/dtpmax ) )
+            dtptmp = dt/ntmul
+         ELSE
+            dtptmp = dt
+            ntmul = 1
+         ENDIF
+
+        DO n = 1,ntmul
+
+        itimesteptmp = itimestep + n - 1
+
+         IF ( n == ntmul ) THEN
+           diagflagtmp = diagflag
+         ELSE
+           diagflagtmp = .false.
+         ENDIF
 
          CALL nssl_2mom_driver(                          &
-                     ITIMESTEP=itimestep,                &
+                     ITIMESTEP=itimesteptmp,             &
                      TH=th,                              &
                      QV=qv_curr,                         &
                      QC=qc_curr,                         &
@@ -2202,7 +2224,7 @@ REAL, DIMENSION( ims:ime, kms:kme, jms:jme ),                        &
                      P=p,                                &
                      W=w,                                &
                      DZ=dz8w,                            &
-                     DTP=dt,                             &
+                     DTP=dtptmp,                         &
                      DN=rho,                             &
                      RAINNC   = RAINNC,                  &
                      RAINNCV  = RAINNCV,                 &
@@ -2222,8 +2244,8 @@ REAL, DIMENSION( ims:ime, kms:kme, jms:jme ),                        &
                     EVAPPROD=evapprod,RAINPROD=rainprod, &
 #endif
                      nssl_progn=nssl_progn,              &
-                     diagflag = diagflag,                &
-                     ke_diag = ke_diag,                &
+                     diagflag = diagflagtmp,             &
+                     ke_diag = ke_diag,                  &
                      cu_used=cu_used,                    &
                      qrcuten=qrcuten,                    &  ! hm
                      qscuten=qscuten,                    &  ! hm
@@ -2242,6 +2264,8 @@ REAL, DIMENSION( ims:ime, kms:kme, jms:jme ),                        &
                   IMS=ims,IME=ime, JMS=jms,JME=jme, KMS=kms,KME=kme, &
                   ITS=its,ITE=ite, JTS=jts,JTE=jte, KTS=kts,KTE=kte  &
                                                                     )
+
+          ENDDO
 
         ELSE
            Call wrf_error_fatal( 'arguments not present for calling nssl_2mom')

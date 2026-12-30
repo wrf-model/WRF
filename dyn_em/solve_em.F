@@ -3503,7 +3503,7 @@ BENCH_END(diag_w_tim)
 
          END IF
 
-         IF (config_flags%km_opt .eq. 2) THEN
+         IF (config_flags%km_opt .eq. 2 .or. config_flags%km_opt .eq. 5) THEN
 
            CALL set_physical_bc3d( grid%tke_2 , 'p', config_flags,  &
                                    ids, ide, jds, jde, kds, kde,            &

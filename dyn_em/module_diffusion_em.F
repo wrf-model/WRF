@@ -8203,6 +8203,18 @@ END SUBROUTINE phy_bc
            c(ktf) = 0.
            d(ktf) = 0.
 
+! A net gain from shear and buoyancy (tke_rhs) goes on the right side of the
+! solve, so that this step's dissipation and mixing act on it.  Added after
+! the solve it escapes both for a step, and the steady TKE of a thin layer
+! grows with the time step.  A net loss stays in the tendency: on the right
+! side it could make the TKE negative.
+        DO k = kts, ktf-1
+           IF ( tke_tendf(i,k,j) > 0. ) THEN
+              d(k) = d(k) + dt*tke_tendf(i,k,j)/(c1h(k)*mu(i,j)+c2h(k))
+              tke_tendf(i,k,j) = 0.
+           ENDIF
+        ENDDO
+
        CALL tridiag(nz,a,b,c,d)
  
         DO k = kts,ktf

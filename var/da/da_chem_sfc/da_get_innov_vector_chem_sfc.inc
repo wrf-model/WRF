@@ -8,6 +8,7 @@ subroutine da_get_innov_vector_chem_sfc( it, num_qcstat_conv, grid, ob, iv)
    !          Thus, data QC and obs errors change with the units.
    ! For input data format, check var/da/da_obs_io/da_read_obs_chem_sfc.inc 
    ! (Soyoung Ha, Apr-25-2022)
+   ! Supported by the National Institute of Environmental Research (NIER), Republic of Korea.
    !-----------------------------------------------------------------------
 
    implicit none
@@ -170,6 +171,7 @@ subroutine da_get_innov_vector_chem_sfc( it, num_qcstat_conv, grid, ob, iv)
    do ichem = PARAM_FIRST_SCALAR, num_chemic_surf
 
       ipm = ichem - PARAM_FIRST_SCALAR + 1
+      if (chemicda_opt == 4) ipm = ipm + 2   ! gas only: so2 is the third species in maxomb
  
       do n=iv%info(chemic_surf)%n1,iv%info(chemic_surf)%n2
 

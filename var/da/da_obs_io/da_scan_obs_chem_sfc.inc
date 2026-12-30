@@ -6,6 +6,7 @@ subroutine da_scan_obs_chem_sfc (iv, filename, grid)
    ! History: 03/2019  Creation (Wei Sun)
    !
    !          06/2021  Add maximum thresholds for each species (Soyoung Ha)
+   ! Supported by the National Institute of Environmental Research (NIER), Republic of Korea.
    ! Caution: chem_cv_options == 10 or 20 assumes all six species in [ug/m3]
    !          chem_cv_options == 108 assumes pm25 and pm10 in [ug/m3], but
    !                                         so2, no2, o3, co in [ppmv]
@@ -213,6 +214,7 @@ subroutine da_scan_obs_chem_sfc (iv, filename, grid)
       !!!!!!!!!!!!!!!!!!!
       do ichem = PARAM_FIRST_SCALAR, num_chemic_surf
          ipm = ichem - PARAM_FIRST_SCALAR + 1
+         if (chemicda_opt == 4) ipm = ipm + 2   ! gas only: so2 is the third species in max_pm
          if (platform%chem(ichem)%inv<=0.or.abs(platform%chem(ichem)%inv)>=max_pm(ipm)) then
              platform%chem(ichem)%inv=missing_r
          else

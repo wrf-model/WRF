@@ -5,6 +5,7 @@ subroutine da_read_obs_chem_sfc (iv, filename, grid)
    !
    ! History: 03/2019  Creation (Wei Sun)
    !          06/2021  Add maximum thresholds for each species (Soyoung Ha)
+   ! Supported by the National Institute of Environmental Research (NIER), Republic of Korea.
    ! Caution: chem_cv_options == 10 or 20 assumes all six species in [ug/m3]
    !          chem_cv_options == 108 assumes pm25 and pm10 in [ug/m3], but 
    !                                         so2, no2, o3, co in [ppmv]
@@ -290,7 +291,9 @@ subroutine da_read_obs_chem_sfc (iv, filename, grid)
          "da_read_obs_chem_sfc: pm25, pm10 [ug/m3], so2, no2, o3, co [ppmv] obs are rejected if >= ", max_pm
          do ichem = PARAM_FIRST_SCALAR, num_chemic_surf
             ipm = ichem - PARAM_FIRST_SCALAR + 1
-            if (platform%chem(ichem)%inv<0.or.abs(platform%chem(ichem)%inv)>=max_pm(ipm)) then
+            if (chemicda_opt == 4) ipm = ipm + 2   ! gas only: so2 is the third species in max_pm
+            if (platform%chem(ichem)%inv<0.or.abs(platform%chem(ichem)%inv)>=max_pm(ipm).or. &
+                (ipm > 2 .and. platform%chem(ichem)%inv==0)) then   ! gas obs error is 10% of obs, so zero is unusable
                 platform%chem(ichem)%inv=missing_r
             else
                 platform%chem(ichem)%qc = 0

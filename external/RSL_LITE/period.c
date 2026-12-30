@@ -93,6 +93,55 @@ void RSL_LITE_INIT_PERIOD (
 }
 
 
+/* Periodic copy within one task, for a direction (xy: y = 0, x = 1) that is not
+   split between tasks. It sets the same cells as the exchange between tasks,
+   the halo cells of the other direction included, so that the corners are
+   current. set_physical_bc sets fewer corner cells. One row or column at a
+   time, always from inside the domain, so that a domain narrower than the halo
+   is right too. Bounds are 0-based. */
+static void period_copy_local ( char * buf , int * imemord , int shw , int typesize , int xy , int stag ,
+           int ims , int ime , int jms , int jme , int kms , int kme ,
+           int ips , int ipe , int jps , int jpe , int kps , int kpe )
+{
+  char *strip ;
+  int lo , hi , n , from , to , js , je , is , ie , ks , ke , wcount ;
+
+  ks = kps ; ke = kpe ;
+  is = ips-shw ; ie = ipe+shw ;
+  js = jps-shw ; je = jpe+shw ;
+  lo = ( xy == 1 ) ? ips : jps ;
+  hi = ( xy == 1 ) ? ipe : jpe ;     /* the same point as lo, one period on */
+  if ( hi <= lo ) return ;
+  n = ( xy == 1 ) ? je-js+1 : ie-is+1 ;
+  strip = RSL_MALLOC( char, n*(ke-ks+1)*typesize ) ;
+  for ( to = lo-shw ; to < hi+shw+stag ; to++ ) {
+    if ( to == lo ) to = hi ;        /* skip the inside of the domain */
+    if ( to < lo ) from = hi-1 - (lo-1-to)%(hi-lo) ;
+    else           from = lo + (to-hi)%(hi-lo) ;
+    if ( xy == 1 ) { is = from ; ie = from ; } else { js = from ; je = from ; }
+    if ( typesize == 8 ) {
+      F_PACK_LINT ( (long *)buf, (long *)strip, imemord, &js, &je, &ks, &ke, &is, &ie,
+                                    &jms,&jme,&kms,&kme,&ims,&ime, &wcount ) ;
+    } else if ( typesize == 4 ) {
+      F_PACK_INT ( (int *)buf, (int *)strip, imemord, &js, &je, &ks, &ke, &is, &ie,
+                                    &jms,&jme,&kms,&kme,&ims,&ime, &wcount ) ;
+    } else {
+#ifndef MS_SUA
+      fprintf(stderr,"internal error: %s %d\n",__FILE__,__LINE__) ;
+#endif
+    }
+    if ( xy == 1 ) { is = to ; ie = to ; } else { js = to ; je = to ; }
+    if ( typesize == 8 ) {
+      F_UNPACK_LINT ( (long *)strip, (long *)buf, imemord, &js, &je, &ks, &ke, &is, &ie,
+                                    &jms,&jme,&kms,&kme,&ims,&ime, &wcount ) ;
+    } else if ( typesize == 4 ) {
+      F_UNPACK_INT ( (int *)strip, (int *)buf, imemord, &js, &je, &ks, &ke, &is, &ie,
+                                    &jms,&jme,&kms,&kme,&ims,&ime, &wcount ) ;
+    }
+  }
+  RSL_FREE( strip ) ;
+}
+
 void RSL_LITE_PACK_PERIOD ( int* Fcomm0, char * buf , int * shw0 , int * typesize0 , int * xy0 , int * pu0 , int * imemord , int * stag0 ,
            int *me0, int * np0 , int * np_x0 , int * np_y0 , 
            int * ids0 , int * ide0 , int * jds0 , int * jde0 , int * kds0 , int * kde0 ,
@@ -149,6 +198,13 @@ void RSL_LITE_PACK_PERIOD ( int* Fcomm0, char * buf , int * shw0 , int * typesiz
 #endif
 
   the_buf = ( pu == 0 ) ? RSL_SENDBUF : RSL_RECVBUF ;
+
+  /* one task in this direction: nothing to exchange, copy when packing */
+  if ( pu == 0 && ( ( np_x == 1 && xy == 1 ) || ( np_y == 1 && xy == 0 ) ) ) {
+    period_copy_local ( buf , imemord , shw , typesize , xy , stag ,
+                        ims , ime , jms , jme , kms , kme ,
+                        ips , ipe , jps , jpe , kps , kpe ) ;
+  }
 
   if ( np_x > 1 && xy == 1 ) {   /* exchange period in x dim */
     MPI_Comm_rank( *comm0, &me ) ;
@@ -359,6 +415,13 @@ void RSL_LITE_PACK_PERIOD ( int* Fcomm0, char * buf , int * shw0 , int * typesiz
         }
       }
     }
+  }
+#else
+  /* no MPI: one task in both directions */
+  if ( *pu0 == 0 ) {
+    period_copy_local ( buf , imemord , *shw0 , *typesize0 , *xy0 , *stag0 ,
+                        *ims0-1 , *ime0-1 , *jms0-1 , *jme0-1 , *kms0-1 , *kme0-1 ,
+                        *ips0-1 , *ipe0-1 , *jps0-1 , *jpe0-1 , *kps0-1 , *kpe0-1 ) ;
   }
 #endif
 }

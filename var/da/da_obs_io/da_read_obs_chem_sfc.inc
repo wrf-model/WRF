@@ -292,7 +292,8 @@ subroutine da_read_obs_chem_sfc (iv, filename, grid)
          do ichem = PARAM_FIRST_SCALAR, num_chemic_surf
             ipm = ichem - PARAM_FIRST_SCALAR + 1
             if (chemicda_opt == 4) ipm = ipm + 2   ! gas only: so2 is the third species in max_pm
-            if (platform%chem(ichem)%inv<0.or.abs(platform%chem(ichem)%inv)>=max_pm(ipm)) then
+            if (platform%chem(ichem)%inv<0.or.abs(platform%chem(ichem)%inv)>=max_pm(ipm).or. &
+                (ipm > 2 .and. platform%chem(ichem)%inv==0)) then   ! gas obs error is 10% of obs, so zero is unusable
                 platform%chem(ichem)%inv=missing_r
             else
                 platform%chem(ichem)%qc = 0

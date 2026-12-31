@@ -566,7 +566,9 @@
           QZ0 (I,J)=(1.-SEAMASK)*QSFC(I,J)+SEAMASK*QZ0 (I,J)
 !
 ! BSF: Begin
-          SZ0(1)=THZ0(I,J)
+!  THE is a liquid water potential temperature, so its surface value is shifted
+!  by the cloud water of the lowest layer (the surface has no cloud water flux)
+          SZ0(1)=THZ0(I,J)-TH(I,KTS,J)+THE(I,KTS,J)
           SZ0(2)=QZ0 (I,J)
           DO NUMS=3,NSPECE
             SZ0(NUMS)=0.

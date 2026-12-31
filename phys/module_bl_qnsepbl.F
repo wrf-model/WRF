@@ -521,7 +521,10 @@
 !***  TEMPERATURE AND WATER VAPOR
 !----------------------------------------------------------------------
 !
-          CALL VDIFH(DTDIF,LMH,THZ0(I,J),QZ0(I,J)                      &
+!  THE is a liquid water potential temperature, so its surface value is shifted
+!  by the cloud water of the lowest layer (the surface has no cloud water flux)
+          CALL VDIFH(DTDIF,LMH,THZ0(I,J)-TH(I,KTS,J)+THE(I,KTS,J)      &
+     &              ,QZ0(I,J)                                          &
      &              ,AKHS_DENS,CHKLOWQ(I,J),CT(I,J)                    &
      &              ,THEK,QK,CWMK,AKHK,ZHK,RHOK(KTS,I)                 &
      &              ,IDS,IDE,JDS,JDE,KDS,KDE                           &
